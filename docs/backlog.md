@@ -64,9 +64,10 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - [x] 2026-12-05：載入器預設改為載入最近兩個 UTC 資料夾（原本只載 18 小時滿的「昨天」）；runbook 的 `LOOKBACK_DAYS` / `DBT_ARGS` 指令更正
 - 現況：`bronze-daily-load`、`dbt-weekly-build`、`dbt-hourly-freshness` 自 2026-05-26 起 PAUSED；
   bronze 表最新 `measure_at` 為 2026-05-26 13:50（約 2,543 萬筆）。GCS 自 2026-10-15 起已恢復進料。
-- [ ] 先手動跑一次 `bronze-daily-load`，依 `docs/runbook.md` §2 把載入視窗放寬到涵蓋 2026-10-15 之後
-- [ ] 確認 bronze 有 10 月資料後，手動跑 `dbt-weekly-build`
-- [ ] 三個排程 `gcloud scheduler jobs resume`
+- [x] 2026-12-05：PR #12 合併（載入器在容器內算不出日期、空轉卻回報成功的修正），image `218f4bae8904`；手動執行 `bronze-daily-load-lsw86` 載入 12-03、12-04 成功
+- [x] 2026-12-05：手動執行 `dbt-hourly-freshness-n244j` 通過；dbt docs 重新發布成功
+- [x] 2026-12-05：三個排程皆已 `resume`（ENABLED）
+- [ ] 確認排程自行觸發成功：bronze 2026-12-06 02:00、dbt 每週建置 2026-12-07（一）02:30（皆台北時間）
 - 完成條件：三個排程 ENABLED，各自最近一次執行成功，`dbt source freshness` 不再 ERROR。
 - 相依：建議在任務 4 合併後再做，否則 weekly build 會再次因 `accepted_range` 失敗。
 
