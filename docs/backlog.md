@@ -92,11 +92,11 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - [ ] 只對 5xx 與連線錯誤重試，4xx 直接失敗並記錄
 - [ ] 補單元測試
 
-### 8. GCS 上傳偶發逾時
-- 現況：2026-10-15 15:53 那次抓取成功但背景上傳逾時 120 秒（`storage.googleapis.com` 連線逾時），
-  原因是 FastAPI BackgroundTasks 在回應後執行，Cloud Run 預設回應後即節流 CPU。
-- [ ] 二選一：deploy 加 `--no-cpu-throttling`，或把上傳改為回應前同步完成
-- [ ] 加上傳失敗的告警（目前只有 log）
+### 8. GCS 上傳偶發逾時 — **完成**（2026-12-05）
+- 成因：上傳是 FastAPI BackgroundTasks，在回應送出後才執行；Cloud Run 在沒有請求時節流 CPU，剛啟動的實例第一次連 GCS 就卡到逾時。
+  2026-12-05 在新舊兩個版本的冷啟動上都重現（`00019` 08:13 UTC 未完成；`00018` 08:16 的抓取於 08:19 上傳失敗），與 2026-10-15 那次相同。
+- [x] 2026-12-05：weather-crawler PR #22，三個端點改為回應前完成上傳；上傳失敗回 500，由 Cloud Scheduler 重試。版本 `00020` 冷啟動實測 9.7 秒內完成並存檔。
+- [ ] 加上傳失敗的告警（現在失敗會是 HTTP 500，可用 Cloud Run 5xx 或 Scheduler 失敗做告警）
 
 ### 8b. 爬蟲漏抓觀測時間點（2026-12-05 發現）
 - 現況：GCS 每天約 143 個檔案都在，但其中只有約 126 個不同的觀測時間（10-16 至 12-04 平均 126.5，為 144 的 88%；2026-01 平均 143.6）。
@@ -109,8 +109,9 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - **修法（使用者 2026-12-05 決定）**：每 5 分鐘抓一次；物件改以觀測時間（UTC）命名，內容相同就不再存，內容不同另存為 `<HH_MM>.rev-<sha8>.json`；
   為此授予爬蟲帳號 bucket 的 `roles/storage.objectViewer`。
 - [x] 2026-12-05：Terraform 新增 `crawler_bucket_viewer` 並 apply（1 筆新增）
-- [~] weather-crawler PR #21（去重邏輯 + 測試，pytest 25 通過）已開，待合併部署
-- [ ] 部署後確認出現以觀測時間命名的物件與「Skipped duplicate」日誌，再把排程 `weather-crawler-weather-10min` 改為 `3-59/5`
+- [x] 2026-12-05：weather-crawler PR #21（去重邏輯）與 #22 合併，版本 `00020` 上線；實測新觀測存為 `08_20.json`、重複抓取記錄「Skipped duplicate」
+- [x] 2026-12-05 08:36 UTC：排程 `weather-crawler-weather-10min` 改為 `3-59/5`（名稱未改）
+- 附註：切換過程損失 08:00 UTC 前後 1–2 個觀測時間點；2026-12-05 之後的資料夾會同時有舊的抓取時間檔名與新的觀測時間檔名。
 - [ ] 上線 24 小時後檢查每日不同 `ObsTime` 數是否回到 140 以上；第 8 分仍抓不到的話再加密排程（CWA 實際發布時刻尚未量測）
 
 ---
