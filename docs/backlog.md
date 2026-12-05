@@ -136,13 +136,21 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - [ ] ADR-006：候選題目為「為何用 Cloud Run Job 而非 Composer/Dataflow」或「bronze 層保留 CWA 原值的治理邊界」
 
 ### 12. 升級到 dbt v2（2026-12-05 評估）
-- 現況：dbt 專案本身在 v2 parser 下零警告通過；要改的都在外圍。v2 尚未實際執行過（只驗證了 parse）。
-- [x] 2026-12-05：升到 dbt-core / dbt-bigquery 1.12，CI 加上 `dbt parse --use-v2-parser`
-- [ ] 在 `--target dev` 用 v2 實跑 `build --full-refresh`：確認 `method: oauth` 在 CI 金鑰檔與 Cloud Run metadata server 下可用、profile 的 `priority` / `job_retries` / `job_execution_timeout_seconds` 被接受、增量 merge 結果一致
-- [ ] 安裝改為單一套件 `dbt`（或 Apache 2.0 的 `dbt-oss`）；Cloud Run image 在 build 階段預先下載 BigQuery 驅動
-- [ ] `terraform/observability.tf` 的 `FAIL [0-9]+ ` 比對式依賴 v1 log 文字，改用 v2 的輸出重新驗證（否則告警會無聲失效）
-- [ ] `build_dbt_docs.yml`：v2 的 `docs generate` 產出結構不同，`catalog.json` 需 `--write-catalog`
-- [ ] Airflow：cosmos 下限提到 1.16（處理 dbt 2.0 的版本）；確認新鮮度 DAG 對 `sources.json` 的 grep 仍成立
+- 現況：dbt 專案本身不需修改即可在 v2 建置；要改的都在外圍。
+- [x] 2026-12-05：升到 dbt-core / dbt-bigquery 1.12，CI 加上 `dbt parse --use-v2-parser`（PR #17）
+- [x] 2026-12-05：dbt 2.0.14 在 `--target dev` 實跑 `build --full-refresh` 成功（78 項：72 通過、6 警告，1 分 12 秒）。與正式環境（v1 建置）比對：10 分鐘事實表、intermediate、維度表內容完全相同；四個彙總表列數相同，浮點欄位最大差 1e-12。分區、clustering、欄位描述皆一致。profile 的 `priority` / `job_retries` / `job_execution_timeout_seconds` 被接受。
+- 實跑確認會壞的地方：
+  - [ ] `--no-use-colors` 在 v2 只剩警告（dbt1700），改用環境變數 `NO_COLOR=1`（`entrypoint.sh`、兩個 workflow）
+  - [ ] `terraform/observability.tf`：v2 的失敗行是 `Failed test  <name> (...)`，不含 `FAIL <n> `，現有比對式不會命中，告警會無聲失效；改比對 `Failed test`
+  - [ ] `dags/cwa_source_freshness_v_2_0_0.py`：v2 的 `sources.json` 是緊湊格式且狀態首字大寫（`"status":"Pass"`），現有 `grep '"status": "error"'` 永遠不會命中；改用 dbt 的結束碼或解析 JSON
+  - [ ] `build_dbt_docs.yml`：v2 的 `docs generate` 產出 `index.html` + `assets/` + `info_schema/`，沒有 `catalog.json`（加 `--write-catalog` 也沒看到）；改為發佈整個靜態網站，但不要連 `compiled/`、`run/` 一起發佈
+  - [ ] v2 會自行在 `.gitignore` 加上 `dbt_internal_packages/`，先手動加入
+- 尚未驗證：
+  - [ ] `method: oauth` 在 CI 的服務帳號金鑰檔與 Cloud Run metadata server 下是否可用（本機只驗了使用者的 gcloud 登入）
+  - [ ] 安裝改為單一套件 `dbt`（或 Apache 2.0 的 `dbt-oss`）；Cloud Run image 在 build 階段預先下載 BigQuery 驅動
+  - [ ] Airflow：cosmos 下限提到 1.16（處理 dbt 2.0 的版本）
+- 順帶發現（與 v2 無關的既有問題，v2 才會警告）：`models/staging/_models.yml` 的 `stg_observations` 仍記載 `precipitation_raw`、`precipitation`、`sunshine_duration_10min_raw`、`sunshine_duration_10min` 四個已不存在的欄位，實際的 `*_daily_cumulative(_raw)` 與 `*_10min_window` 六個欄位沒有描述。
+  - [ ] 更正 staging YAML 的欄位名稱與描述
 
 ---
 
