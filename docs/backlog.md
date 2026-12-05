@@ -96,7 +96,8 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - 成因：上傳是 FastAPI BackgroundTasks，在回應送出後才執行；Cloud Run 在沒有請求時節流 CPU，剛啟動的實例第一次連 GCS 就卡到逾時。
   2026-12-05 在新舊兩個版本的冷啟動上都重現（`00019` 08:13 UTC 未完成；`00018` 08:16 的抓取於 08:19 上傳失敗），與 2026-10-15 那次相同。
 - [x] 2026-12-05：weather-crawler PR #22，三個端點改為回應前完成上傳；上傳失敗回 500，由 Cloud Scheduler 重試。版本 `00020` 冷啟動實測 9.7 秒內完成並存檔。
-- [ ] 加上傳失敗的告警（現在失敗會是 HTTP 500，可用 Cloud Run 5xx 或 Scheduler 失敗做告警）
+- [x] 2026-12-05：新增兩個爬蟲告警（`terraform/crawler_alerts.tf`，已 apply）：「40 分鐘沒有新觀測存入」與「10 分鐘內 3 次以上非 2xx 回應」。
+      背景：過去 30 天有 21 次請求失敗（6 天）無人知曉；6–10 月的中斷也是同一個盲點。
 
 ### 8b. 爬蟲漏抓觀測時間點（2026-12-05 發現）
 - 現況：GCS 每天約 143 個檔案都在，但其中只有約 126 個不同的觀測時間（10-16 至 12-04 平均 126.5，為 144 的 88%；2026-01 平均 143.6）。
@@ -127,6 +128,7 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - [ ] 一個 dashboard 涵蓋：爬蟲成功率、GCS 每日檔案數、bronze 延遲、dbt test 失敗數
 - [ ] 一頁 SLO 文件定義 freshness 與正確性目標
 - 備註：這次事故若有「GCS 每日檔案數 < 140」的告警，缺口不會拖四個半月。
+- 2026-12-05 進度：爬蟲的告警已建立（見任務 8），等同補上這個備註要的訊號；dashboard 的爬蟲面板與 SLO 文件尚未做。
 
 ### 11. ADR 補齊到 006
 - 現有：001 STRING sentinels、002 dual-column staging、003 contracts（Proposed）、004 cumulative semantics。

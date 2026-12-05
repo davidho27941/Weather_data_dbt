@@ -23,6 +23,13 @@ Email alert arrives. First two questions, in order:
    - `dbt test — assertion failed` → a `severity=error` test broke.
      Data correctness is violated *and* the Job ran to completion.
      The two alerts can fire together for the same incident.
+   - `Crawler — no new observation stored for 40 min` → nothing new
+     reached GCS, whatever the reason. Every missed observation is
+     unrecoverable (the CWA API only serves the latest one), so this
+     one is urgent. Go to §1.
+   - `Crawler — requests failing` → the crawler service returned 3 or
+     more non-2xx responses in 10 minutes. Usually arrives before the
+     one above and tells you the service itself is erroring. Go to §1.
 
 2. **Which Job?**
    ```bash
@@ -42,6 +49,41 @@ state is good.
 
 The crawler is a Cloud Run service triggered by Cloud Scheduler every
 10 minutes. Failure modes:
+
+### Symptom 0: a `Crawler — …` alert fired
+
+Both alerts are defined in `terraform/crawler_alerts.tf`; the alert
+email carries the same commands as below.
+
+```bash
+# Is the scheduler firing, and what did the last attempt return?
+gcloud scheduler jobs describe weather-crawler-weather-10min \
+  --location=asia-east1 --format='value(state,lastAttemptTime,status.code)'
+
+# What is the service saying?
+gcloud logging read 'resource.type="cloud_run_revision"
+  AND resource.labels.service_name="weather-crawler-service"
+  AND (httpRequest.status>=400 OR severity>=WARNING
+       OR jsonPayload.message=~"Stored|Skipped|No parseable")' \
+  --freshness=1h --limit=30 --format='value(timestamp,httpRequest.status,jsonPayload.message)'
+```
+
+Reading the log:
+
+- `Stored new observation …` every ~10 min, `Skipped duplicate …` in
+  between: healthy.
+- only `Skipped duplicate …`: CWA has stopped publishing. Nothing to
+  fix on our side; the alert closes when data resumes.
+- HTTP 500 with `Retry limit reached`: the CWA API is rejecting or
+  failing the request (this was the 2026-06 → 10 outage: a 400 on
+  every call). Read the logged status code and response body.
+- HTTP 500 with `An error occured when storing weather data`: GCS
+  write failed; check the bucket IAM for the crawler account.
+- HTTP 401/403 and no application log lines: the request never reached
+  the container. Check the scheduler's invoker permission.
+- `No parseable observation time`: CWA changed the payload. Responses
+  are still saved under fetch-time names, but the dedup and this alert
+  no longer see them as observations.
 
 ### Symptom A: dbt source freshness WARN / ERROR
 
