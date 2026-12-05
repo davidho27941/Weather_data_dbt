@@ -264,7 +264,14 @@ Boundary spot check, station `467571`, Asia/Taipei time (matches ADR-004):
 
 Known limitation, now quantified in ADR-004: summed precipitation windows
 recover 89% of the end-of-day cumulative total, because NULL windows drop
-their increment. Rollup precipitation is a lower bound.
+their increment. Rollup precipitation is approximate and mostly low. On 57
+station-days it is higher than the end-of-day cumulative instead: the
+cumulative dropped mid-day and resumed climbing (apparent counter restart),
+and the windows after the drop are kept.
+
+Rollup check: `fct_measurements_daily` buckets by Taipei day; station
+`72S590` on Taipei 2025-09-24 gives `precipitation_sum = 343.0`, matching
+the reconciliation case above.
 
 ## Rollout note
 
