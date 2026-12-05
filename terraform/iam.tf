@@ -64,6 +64,17 @@ resource "google_storage_bucket_iam_member" "bronze_loader_bucket_viewer" {
   member = "serviceAccount:bronze-loader@${var.project}.iam.gserviceaccount.com"
 }
 
+# The crawler (weather-crawler repo, Cloud Run service) names weather
+# objects after the observation time and skips content it already stored.
+# To compare, it reads the digest kept in an existing object's metadata,
+# which objectCreator alone does not allow. The account itself predates
+# this Terraform config and is not managed here; only this grant is.
+resource "google_storage_bucket_iam_member" "crawler_bucket_viewer" {
+  bucket = var.gcs_bucket
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${var.crawler_sa}"
+}
+
 # ---------------------------------------------------------------------------
 # act-as: gha-cd needs roles/iam.serviceAccountUser on the two runtime
 # SAs to deploy `gcloud run jobs update` against jobs that use them.
