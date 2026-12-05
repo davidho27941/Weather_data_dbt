@@ -135,6 +135,15 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - [ ] ADR-005：WIF（可與任務 9 合併）
 - [ ] ADR-006：候選題目為「為何用 Cloud Run Job 而非 Composer/Dataflow」或「bronze 層保留 CWA 原值的治理邊界」
 
+### 12. 升級到 dbt v2（2026-12-05 評估）
+- 現況：dbt 專案本身在 v2 parser 下零警告通過；要改的都在外圍。v2 尚未實際執行過（只驗證了 parse）。
+- [x] 2026-12-05：升到 dbt-core / dbt-bigquery 1.12，CI 加上 `dbt parse --use-v2-parser`
+- [ ] 在 `--target dev` 用 v2 實跑 `build --full-refresh`：確認 `method: oauth` 在 CI 金鑰檔與 Cloud Run metadata server 下可用、profile 的 `priority` / `job_retries` / `job_execution_timeout_seconds` 被接受、增量 merge 結果一致
+- [ ] 安裝改為單一套件 `dbt`（或 Apache 2.0 的 `dbt-oss`）；Cloud Run image 在 build 階段預先下載 BigQuery 驅動
+- [ ] `terraform/observability.tf` 的 `FAIL [0-9]+ ` 比對式依賴 v1 log 文字，改用 v2 的輸出重新驗證（否則告警會無聲失效）
+- [ ] `build_dbt_docs.yml`：v2 的 `docs generate` 產出結構不同，`catalog.json` 需 `--write-catalog`
+- [ ] Airflow：cosmos 下限提到 1.16（處理 dbt 2.0 的版本）；確認新鮮度 DAG 對 `sources.json` 的 grep 仍成立
+
 ---
 
 ## 不做（引自 portfolio_gap_analysis.md 的反優先清單）

@@ -94,7 +94,7 @@ ML パイプラインがそれぞれ必要なカラムを選択できます。
 | クローラー | Cloud Run 上の FastAPI、Python 3.12 |
 | オブジェクトストレージ | GCS（`gs://${GCS_BUCKET}/`、`dt=YYYY-MM-DD` で hive パーティション）；多段ライフサイクル：Standard → Nearline（30 日）→ Coldline（90 日）→ Archive（365 日）、削除は行わない |
 | データウェアハウス | BigQuery（`asia-east1`、`side-project-staging` / 将来的に `side-project-prod`） |
-| 変換 | `dbt-core` 1.11.x · `dbt-bigquery` 1.11.x · `dbt_utils` 1.3.x |
+| 変換 | `dbt-core` 1.12.x · `dbt-bigquery` 1.12.x · `dbt_utils` 1.3.x |
 | オーケストレーション | 3 つの Cloud Run Job + Cloud Scheduler トリガー：`bronze-daily-load`（`0 2 * * *`）、`dbt-weekly-build`（`30 2 * * 1`）、`dbt-hourly-freshness`（`0 * * * *`） |
 | アラート | Cloud Monitoring email アラートポリシー 2 本：(1) Cloud Run Job のリトライ枯渇失敗、(2) log-based metric `dbt_test_failure_count` 経由の dbt severity=error テスト失敗。同じ TF root にパイプラインヘルスダッシュボードも管理。 |
 | データ品質 | 全モデルに dbt テスト：`not_null` / `unique` / `accepted_values` / `accepted_range`（台風耐性のある閾値）/ `unique_combination_of_columns` / `relationships`（severity=warn）；加えて singular test 2 本（sentinel translation invariant：severity=error、行数アノマリー z-score：severity=warn） |
@@ -125,7 +125,7 @@ gcloud config set project side-project-staging
 
 # 2. dbt 環境（uv venv 推奨）
 uv venv && source .venv/bin/activate
-uv pip install 'dbt-core>=1.11,<1.12' 'dbt-bigquery>=1.11,<1.12'
+uv pip install 'dbt-core>=1.12,<1.13' 'dbt-bigquery>=1.12,<1.13'
 
 # 3. プロファイル + 依存関係
 cd weather_data_dbt

@@ -6,7 +6,7 @@ triggered without standing up Composer or a Docker stack.
 
 | Script | What it does |
 |---|---|
-| [`airflow_bootstrap.sh`](airflow_bootstrap.sh) | `uv venv .venv-airflow` + install Airflow 2.10 + GCP/HTTP providers + Cosmos 1.14+ + dbt-bigquery 1.11.x. Idempotent — re-running upgrades in place. |
+| [`airflow_bootstrap.sh`](airflow_bootstrap.sh) | `uv venv .venv-airflow` + install Airflow 2.10 + GCP/HTTP providers + Cosmos 1.14+ + dbt-bigquery 1.12.x. Idempotent — re-running upgrades in place. |
 | [`airflow_check.sh`](airflow_check.sh) | Walks `dags/` via `DagBag`, surfaces import errors. No scheduler / webserver. Fast (~5 s). Run after every DAG edit. |
 | [`airflow_run.sh`](airflow_run.sh) | `airflow standalone` — scheduler + webserver + SQLite metadata in one foreground process. Web UI at <http://localhost:8080>. |
 
@@ -115,7 +115,7 @@ locally without "works on my machine" debugging.
 Cosmos 1.14+ for `ExecutionMode.WATCHER` is the load-bearing pin; that
 forces Airflow ≥ 2.9, so the bootstrap uses 2.10.3 (current stable in
 the 2.10.x line). dbt-bigquery matches the production project at
-`>=1.11,<1.12`. Override via env vars passed to bootstrap if you need
+`>=1.12,<1.13`. Override via env vars passed to bootstrap if you need
 a different version:
 
 ```bash

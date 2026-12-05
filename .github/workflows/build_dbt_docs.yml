@@ -58,9 +58,9 @@ jobs:
           python-version: '3.11'
 
       - name: Install dbt-bigquery
-        # Match dbt_ci.yml — pinned to the local uv venv minor (1.11.x) so
+        # Match dbt_ci.yml — pinned to the local uv venv minor (1.12.x) so
         # CI can read the package-lock.yml shape produced locally.
-        run: pip install 'dbt-core>=1.11,<1.12' 'dbt-bigquery>=1.11,<1.12'
+        run: pip install 'dbt-core>=1.12,<1.13' 'dbt-bigquery>=1.12,<1.13'
 
       - name: Authenticate to GCP
         uses: google-github-actions/auth@v2
