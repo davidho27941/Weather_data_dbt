@@ -12,8 +12,8 @@
 #   docker push $REGION-docker.pkg.dev/$PROJECT/dbt/dbt-weather:$TAG
 
 # dbt installed via pip rather than via a pre-built dbt-labs image:
-#   - pinned to the same 1.11.x as the local uv venv + GHA CI (the
-#     committed package-lock.yml is 1.11-shaped)
+#   - pinned to the same 1.12.x as the local uv venv + GHA CI (the
+#     committed package-lock.yml is 1.12-shaped)
 #   - mirrors the install path the dbt_ci.yml / build_dbt_docs.yml
 #     workflows use, so behavior is identical between CI and Cloud Run
 #   - ghcr.io/dbt-labs/dbt-bigquery's tagging is inconsistent and several
@@ -21,8 +21,8 @@
 FROM python:3.11-slim
 
 RUN pip install --no-cache-dir \
-      'dbt-core>=1.11,<1.12' \
-      'dbt-bigquery>=1.11,<1.12'
+      'dbt-core>=1.12,<1.13' \
+      'dbt-bigquery>=1.12,<1.13'
 
 WORKDIR /workspace
 

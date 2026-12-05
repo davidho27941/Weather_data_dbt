@@ -90,7 +90,7 @@ for the most recent change set see [`docs/pr_desc.md`](docs/pr_desc.md).
 | Crawler | FastAPI on Cloud Run; Python 3.12 |
 | Object storage | GCS (`gs://${GCS_BUCKET}/`, hive-partitioned by `dt=YYYY-MM-DD`); tiered lifecycle: Standard → Nearline (30d) → Coldline (90d) → Archive (365d), no delete |
 | Warehouse | BigQuery (`asia-east1`, `side-project-staging` / future `side-project-prod`) |
-| Transformation | `dbt-core` 1.11.x · `dbt-bigquery` 1.11.x · `dbt_utils` 1.3.x |
+| Transformation | `dbt-core` 1.12.x · `dbt-bigquery` 1.12.x · `dbt_utils` 1.3.x |
 | Orchestration | Three Cloud Run Jobs + Cloud Scheduler triggers: `bronze-daily-load` (`0 2 * * *`), `dbt-weekly-build` (`30 2 * * 1`), `dbt-hourly-freshness` (`0 * * * *`) |
 | Alerting | Cloud Monitoring email alert policies: (1) any Cloud Run Job retry-exhausted failure, (2) dbt severity=error test failure via log-based metric `dbt_test_failure_count`. Pipeline-health dashboard in the same TF root. |
 | Data quality | dbt tests on every model: `not_null` / `unique` / `accepted_values` / `accepted_range` (typhoon-tolerant bounds) / `unique_combination_of_columns` / `relationships` (severity=warn); plus singular tests for sentinel-translation invariant (severity=error) and row-count anomaly via z-score (severity=warn) |
@@ -120,7 +120,7 @@ gcloud config set project side-project-staging
 
 # 2. dbt environment (uv venv recommended)
 uv venv && source .venv/bin/activate
-uv pip install 'dbt-core>=1.11,<1.12' 'dbt-bigquery>=1.11,<1.12'
+uv pip install 'dbt-core>=1.12,<1.13' 'dbt-bigquery>=1.12,<1.13'
 
 # 3. Profile + deps
 cd weather_data_dbt

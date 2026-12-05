@@ -7,6 +7,7 @@ name: dbt CI
 # Steps:
 #   1. dbt deps    — install package dependencies (dbt_utils)
 #   2. dbt parse   — pure compile-time check (catches Jinja / YAML errors)
+#      dbt parse --use-v2-parser — same check on the dbt v2 parser
 #   3. dbt build   — full build + tests against a 7-day bronze subsample
 #                    (--full-refresh, ci_sample_days=7) so each run is
 #                    deterministic and cheap (~minutes, ~half-million rows)
@@ -64,11 +65,11 @@ jobs:
           python-version: '3.11'
 
       - name: Install dbt-bigquery
-        # Pin to the same minor as the local uv venv (1.11.x) so CI reads
+        # Pin to the same minor as the local uv venv (1.12.x) so CI reads
         # the package-lock.yml dbt produces locally. require-dbt-version in
         # dbt_project.yml is the floor (>=1.8); the ceiling here is the
         # ceiling of the local toolchain.
-        run: pip install 'dbt-core>=1.11,<1.12' 'dbt-bigquery>=1.11,<1.12'
+        run: pip install 'dbt-core>=1.12,<1.13' 'dbt-bigquery>=1.12,<1.13'
 
       - name: Authenticate to GCP
         uses: google-github-actions/auth@v2
@@ -86,6 +87,16 @@ jobs:
       - name: dbt parse
         working-directory: weather_data_dbt
         run: dbt --no-use-colors parse --target ci --profiles-dir profiles
+
+      - name: dbt parse (v2 parser)
+        # dbt 1.12 can hand parsing to the dbt v2 (Rust) parser. Nothing else
+        # changes: the build below still runs on the v1 engine. This step
+        # fails the PR as soon as a change stops parsing under v2, so the
+        # project stays ready for the v2 upgrade.
+        working-directory: weather_data_dbt
+        run: |
+          dbt --no-use-colors parse --use-v2-parser \
+            --target ci --profiles-dir profiles --show-all-deprecations
 
       - name: dbt build (sampled, full-refresh)
         working-directory: weather_data_dbt
