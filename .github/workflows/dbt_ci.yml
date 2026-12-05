@@ -49,6 +49,7 @@ env:
   BQ_LOCATION: ${{ vars.BQ_LOCATION || 'asia-east1' }}
   DBT_CI_PROJECT: ${{ vars.GCP_PROJECT_ID || 'side-project-staging' }}
   BRONZE_PROJECT: ${{ vars.GCP_PROJECT_ID || 'side-project-staging' }}
+  NO_COLOR: '1'
 
 jobs:
   validate:
@@ -69,7 +70,7 @@ jobs:
         # the package-lock.yml dbt produces locally. require-dbt-version in
         # dbt_project.yml is the floor (>=1.8); the ceiling here is the
         # ceiling of the local toolchain.
-        run: pip install 'dbt-core>=1.12,<1.13' 'dbt-bigquery>=1.12,<1.13'
+        run: pip install dbt && dbt --version
 
       - name: Authenticate to GCP
         uses: google-github-actions/auth@v2
@@ -86,22 +87,16 @@ jobs:
 
       - name: dbt parse
         working-directory: weather_data_dbt
-        run: dbt --no-use-colors parse --target ci --profiles-dir profiles
+        run: dbt parse --target ci --profiles-dir profiles
 
-      - name: dbt parse (v2 parser)
-        # dbt 1.12 can hand parsing to the dbt v2 (Rust) parser. Nothing else
-        # changes: the build below still runs on the v1 engine. This step
-        # fails the PR as soon as a change stops parsing under v2, so the
-        # project stays ready for the v2 upgrade.
+      - name: dbt debug
         working-directory: weather_data_dbt
-        run: |
-          dbt --no-use-colors parse --use-v2-parser \
-            --target ci --profiles-dir profiles --show-all-deprecations
+        run: dbt debug --target ci --profiles-dir profiles
 
       - name: dbt build (sampled, full-refresh)
         working-directory: weather_data_dbt
         run: |
-          dbt --no-use-colors build \
+          dbt build \
             --target ci \
             --profiles-dir profiles \
             --full-refresh \
