@@ -208,11 +208,11 @@ models:
       - name: precipitation_10min_window
         description: |
           True past-10-min precipitation (mm), derived in staging via LAG
-          diff over (station_id, Asia/Taipei date). NULL at the first obs of
-          each Taipei day's partition only when sentinel gaps prevent the
-          diff; otherwise the first obs's cumulative value is treated as the
-          window value. Monotonicity violations within a day are emitted as
-          NULL (don't fabricate negative rainfall). See ADR-004.
+          diff over (station_id, Asia/Taipei date). NULL when the increment
+          cannot be attributed to one 10-min bucket: first obs of the Taipei
+          day (00:00), sentinel on this or the previous row, > 15 min gap,
+          a monotonicity violation (don't fabricate negative rainfall), or
+          the row right after one (rebound from a transient dip). See ADR-004.
         # 10-min precipitation upper bound: extreme convective cells in
         # Taiwan's mountains have hit ~100 mm in 10 min historically. 200
         # leaves headroom while still catching obvious bugs (negative, or
@@ -257,7 +257,9 @@ models:
       - name: sunshine_duration_10min_window
         description: |
           True past-10-min sunshine duration (hours), derived in staging via
-          LAG diff (same partitioning as precipitation_10min_window). Per ADR-004.
+          LAG diff (same partitioning and NULL rules as
+          precipitation_10min_window). The undocumented CWA sentinel -10 is
+          translated to NULL upstream. Per ADR-004.
         # Physical max is 1.0h per hour; 1.5 catches scale-of-10 bugs while
         # tolerating a slightly-late tick from the cumulative source.
         tests:

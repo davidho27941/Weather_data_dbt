@@ -47,10 +47,12 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 ### 4. 驗證並合併 dbt 分支（即 README 中預留的 PR #11）
 - 背景：分支修正 CWA `Precipitation` / `SunShine` 為日累積值的語意、加入台北 00:00 強制歸零、
   LAG 改為不用 `IGNORE NULLS`、新增 15 分鐘間隔守衛。未提交的 SQL 改動尚未經任何 dbt 驗證。
-- [ ] 建立本機 dbt 環境（目前 PATH 上沒有 dbt，也沒有 `.venv`）
-- [ ] `dbt build --select stg_observations+ --target stg` 確認 `accepted_range` 測試通過
-- [ ] 抽查站 `467571` 在 2026-04-26 → 04-27 台北邊界的 `*_10min_window` 值符合 ADR-004 描述
+- [x] 本機 dbt 環境：repo 根目錄的 `.venv` 已有 dbt-core 1.11.9 / dbt-bigquery 1.11.1（2026-10-20 盤點時漏看，2026-12-05 更正）
+- [x] 2026-12-05：`dbt build --target dev --full-refresh` 全量 bronze 通過（PASS=73 WARN=5 ERROR=0）。改用 `dev` target（輸出 `weather_dev_*`），不動正式 stg 資料集。
+      首次執行有 1 個失敗，因而追加：日照 `-10` sentinel → NULL、違反單調後下一筆也 NULL、CI 取樣改以 bronze `max(measure_at)` 為基準（原本以現在時間為基準，bronze 過期時取到 0 筆）。細節見 `docs/pr_desc.md`。
+- [x] 2026-12-05：站 `467571` 04-26 → 04-27 台北邊界抽查符合 ADR-004（00:00 原始 13.0、清理後 0、window NULL）
 - [ ] 開 PR、CI 通過後合併
+- [ ] 合併後在 `stg` 跑一次 `dbt build --full-refresh`（增量模型只回看 10 天，不重建的話舊語意資料會留著）；`weather_dev_*` 資料集驗證完可刪
 - 完成條件：PR 合併進 main，GitHub Pages 的 dbt docs 反映新欄位描述。
 
 ### 5. 恢復三個 PAUSED 的 Cloud Scheduler 排程

@@ -62,15 +62,22 @@
         sunshine_duration_daily_cumulative_raw  / sunshine_duration_daily_cumulative
         sunshine_duration_10min_window          (derived)
 
-    Derivation rules:
-      - First obs of each Taipei day (no LAG row) → derived = current
-        cumulative (the snapshot itself is the day's first 10-min total).
-      - LAG(... IGNORE NULLS) so sentinel→NULL gaps don't blow up the
-        differencing; a missed observation attributes its increment to
-        the next valid bucket rather than to NULL.
-      - Monotonicity violation (current < previous within the same Taipei
-        day, e.g. CWA mid-day correction) → derived = NULL. Don't
-        fabricate negative rainfall.
+    Derivation rules (details next to the CTEs below, and in ADR-004):
+      - Taipei 00:00 sample: cleaned cumulative forced to 0 (strict reset).
+      - Plain LAG within (station_id, Asia/Taipei date). The window is NULL
+        when there is no previous row, the previous row is a sentinel, the
+        gap to the previous row is > 15 minutes, the cumulative decreased
+        (monotonicity violation), or the previous row was itself a
+        monotonicity violation (rebound after a transient dip).
+
+    Sunshine-only sentinel: -10
+    ---------------------------
+    Manned stations occasionally report `SunshineDuration = -10.0` for a
+    run of consecutive snapshots (2,914 bronze rows across 5 stations as
+    of 2026-05). It is not in the CWA spec; a negative duration cannot be
+    a measurement, and the series resumes from a normal value afterwards,
+    so it is treated as a missing-value sentinel → NULL. Left untranslated
+    it produced a +10 h "10-minute" window on the recovery row.
 #}
 
 {# Numeric measurement fields where only -99/-999/X are sentinels. #}
@@ -80,7 +87,6 @@
     'relative_humidity',
     'wind_speed',
     'peak_gust_speed',
-    'sunshine_duration_10min',
     'uv_index',
 ] -%}
 
@@ -95,7 +101,13 @@ with bronze as (
     {%- if var('ci_sample_days', 0) | int > 0 %}
     -- CI subsample: keep build under a minute on the most recent N days of bronze.
     -- Set via --vars '{ci_sample_days: 7}' from the GHA workflow; default 0 = full.
-    where measure_at >= timestamp_sub(current_timestamp(), interval {{ var('ci_sample_days') | int }} day)
+    -- Anchored on bronze's own max(measure_at), NOT current_timestamp(): when
+    -- bronze is stale (loader paused, crawler outage) a wall-clock anchor
+    -- selects zero rows and every test passes vacuously.
+    where measure_at >= timestamp_sub(
+        (select max(measure_at) from {{ source('weather_raw', 'observations') }}),
+        interval {{ var('ci_sample_days') | int }} day
+    )
     {%- endif %}
 ),
 
@@ -117,6 +129,10 @@ translated as (
         {{ col }} as {{ col }}_raw,
         {{ cwa_string_to_float(col) }} as {{ col }},
         {% endfor %}
+
+        -- ----- sunshine: raw + cleaned (extra undocumented -10 sentinel) -----
+        sunshine_duration_10min as sunshine_duration_10min_raw,
+        {{ cwa_string_to_float('sunshine_duration_10min', extra_null_numeric=[-10]) }} as sunshine_duration_10min,
 
         -- ----- wind direction: raw + cleaned (extra 990 sentinel) ------------
         {% for col in wind_direction_columns -%}
@@ -226,7 +242,13 @@ enforced_reset as (
        with strict 00:00 reset enforced, this should not occur on the
        00:10 boundary anymore. Mid-day violations would indicate a
        rare CWA correction; return NULL so accepted_range tests can
-       surface the anomaly. #}
+       surface the anomaly.
+     - Rebound after a violation (`previous < the one before it`): the
+       previous row is then a suspect baseline. The observed pattern is
+       a transient dip (3.4 → 1.5 → 3.7): the dip row is NULLed by the
+       rule above, but the recovery row would diff against the bad 1.5
+       and report 2.2 h of sunshine in 10 minutes. NULL it as well. For
+       a genuine downward correction this costs one extra bucket. #}
 lagged as (
     select
         *,
@@ -238,6 +260,14 @@ lagged as (
             partition by station_id, date(measure_at, 'Asia/Taipei')
             order by measure_at
         ) as _prev_sunshine_cum,
+        lag(precipitation, 2) over (
+            partition by station_id, date(measure_at, 'Asia/Taipei')
+            order by measure_at
+        ) as _prev2_precip_cum,
+        lag(sunshine_duration_10min, 2) over (
+            partition by station_id, date(measure_at, 'Asia/Taipei')
+            order by measure_at
+        ) as _prev2_sunshine_cum,
         lag(measure_at) over (
             partition by station_id, date(measure_at, 'Asia/Taipei')
             order by measure_at
@@ -283,14 +313,16 @@ select
     -- `precipitation_10min_window` is the LAG-diff derived true 10-min
     -- amount, NULL when we cannot reliably attribute the increment to a
     -- single 10-min window (first row of Taipei day, sentinel on previous
-    -- row, > 15 min gap between consecutive observations, or monotonicity
-    -- violation). Rollup facts SUM this column.
+    -- row, > 15 min gap between consecutive observations, monotonicity
+    -- violation, or the row right after one). Rollup facts SUM this column.
     precipitation_raw as precipitation_daily_cumulative_raw,
     precipitation     as precipitation_daily_cumulative,
     case
         when precipitation is null then null
         when _prev_precip_cum is null then null
         when timestamp_diff(measure_at, _prev_measure_at, minute) > 15 then null
+        -- Previous row was itself a monotonicity violation: bad baseline.
+        when _prev_precip_cum < _prev2_precip_cum then null
         when precipitation >= _prev_precip_cum then precipitation - _prev_precip_cum
         -- Monotonicity violation: a rare CWA mid-day correction. Don't
         -- fabricate negative rainfall; flag as NULL so accepted_range
@@ -307,6 +339,7 @@ select
         when sunshine_duration_10min is null then null
         when _prev_sunshine_cum is null then null
         when timestamp_diff(measure_at, _prev_measure_at, minute) > 15 then null
+        when _prev_sunshine_cum < _prev2_sunshine_cum then null
         when sunshine_duration_10min >= _prev_sunshine_cum
             then sunshine_duration_10min - _prev_sunshine_cum
         -- Monotonicity violation: same rationale as precipitation above.

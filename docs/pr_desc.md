@@ -228,3 +228,48 @@ than leaving the old names in place.
 - Runbook reference for re-running the Cloud Run Job after a fix:
   [`docs/runbook.md`](runbook.md) §3
 - Branch: `feat/cwa-cumulative-semantics-fix` → `main`
+
+## Full-bronze validation (2026-12-05)
+
+First end-to-end run of this branch: `dbt build --target dev --full-refresh`
+against all of bronze (25,427,422 rows, 2024-08-31 → 2026-05-26), output in
+`weather_dev_*`. The first attempt failed one test, which led to three more
+changes in this PR:
+
+- **`-10` is a sunshine sentinel.** 2,914 bronze rows (5 manned stations)
+  carry `SunshineDuration = -10.0`. Untranslated, the first valid row after
+  such a run produced a +10 h "10-minute" window (5 of the 7 failing rows).
+  Now mapped to NULL; `sentinel_translation_invariant` updated.
+- **Rebound guard.** A transient dip (`3.4 → 1.5 → 3.7`) left the recovery
+  row diffing against the bad value (the other 2 failing rows). The row
+  right after a monotonicity violation is now NULL as well. Cost on full
+  bronze: 28 precipitation and 164 sunshine windows.
+- **CI sample anchor.** `ci_sample_days` was anchored on
+  `current_timestamp()`. Bronze has been stale since 2026-05-26, so the
+  7-day CI sample was empty and every test passed on zero rows. It is now
+  anchored on bronze's `max(measure_at)` (306,252 rows today).
+
+Result after the fixes: `PASS=73 WARN=5 ERROR=0`. The 5 warnings are the
+`relationships → dim_stations` tests (7,643,830 orphan 10-min rows); the
+live `weather_marts` tables show the identical count, so this predates
+the branch.
+
+Boundary spot check, station `467571`, Asia/Taipei time (matches ADR-004):
+
+| time | sunshine raw | cleaned cumulative | 10-min window |
+|---|---|---|---|
+| 04-26 23:50 | 13.0 | 13.0 | 0.0 |
+| 04-27 00:00 | 13.0 | 0.0 | NULL |
+| 04-27 00:10 | 0.0 | 0.0 | 0.0 |
+
+Known limitation, now quantified in ADR-004: summed precipitation windows
+recover 89% of the end-of-day cumulative total, because NULL windows drop
+their increment. Rollup precipitation is a lower bound.
+
+## Rollout note
+
+The incremental models look back 10 days from their own `max(measure_at)`,
+so a plain build on `stg` leaves all existing rows on the old semantics.
+After merge, `stg` needs one `dbt build --full-refresh` (about 1 minute,
+~15 GiB scanned in dev) before the schedulers are resumed.
+

@@ -22,6 +22,9 @@
       Wind direction (extra '990' / '990.0' = calm wind, no direction):
           numeric-default sentinels + '990' / '990.0'                → NULL
 
+      Sunshine duration (extra undocumented '-10' / '-10.0'):
+          numeric-default sentinels + '-10' / '-10.0'                → NULL
+
       Precipitation:
           'X' / '-99' / '-99.0' / '-999' / '-999.0' / '-990' / '-990.0'  → NULL
           'T' (trace) / '-98' (no rain past 6h)                      → 0   (NOT null)
@@ -33,6 +36,7 @@
 
 {% set numeric_default_sentinels = "('X','-99','-99.0','-999','-999.0')" %}
 {% set wind_direction_sentinels  = "('X','-99','-99.0','-999','-999.0','990','990.0')" %}
+{% set sunshine_sentinels        = "('X','-99','-99.0','-999','-999.0','-10','-10.0')" %}
 {% set precipitation_sentinels   = "('X','-99','-99.0','-999','-999.0','-990','-990.0')" %}
 
 {# Per ADR-004 staging renames the cumulative columns for the two CWA
@@ -80,7 +84,8 @@ with violations as (
     {%- endfor %}
 
     -- Daily-cumulative columns (renamed per ADR-004). Sentinels follow the
-    -- numeric-default family; precipitation has its own extra rules below.
+    -- numeric-default family plus -10 for sunshine; precipitation has its
+    -- own extra rules below.
     select
         'sunshine_duration_daily_cumulative' as field_name,
         station_id,
@@ -88,7 +93,7 @@ with violations as (
         sunshine_duration_daily_cumulative_raw as raw_value
     from {{ ref('stg_observations') }}
     where sunshine_duration_daily_cumulative_raw is not null
-      and sunshine_duration_daily_cumulative_raw not in {{ numeric_default_sentinels }}
+      and sunshine_duration_daily_cumulative_raw not in {{ sunshine_sentinels }}
       and sunshine_duration_daily_cumulative is null
     union all
 
