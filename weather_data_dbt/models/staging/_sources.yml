@@ -25,7 +25,8 @@ sources:
           loaded_at_field: ingest_at
           # Bronze observations is loaded by a daily MERGE
           # (`bronze-daily-load` Cloud Run Job, 02:00 Asia/Taipei) that
-          # ingests YESTERDAY's crawler files. So MAX(ingest_at) is at
+          # ingests the two most recent UTC-dated crawler folders (yesterday,
+          # 18h full at run time, plus the day before, complete). So MAX(ingest_at) is at
           # best ~2h old (right after MERGE) and at worst ~26h old (right
           # before next day's MERGE). Tight 30/90 minute thresholds would
           # ERROR for 24h every day even when everything is healthy.

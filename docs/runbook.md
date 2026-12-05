@@ -86,9 +86,27 @@ crawler's GCS write SA. Check Scheduler execution history.
   window. Missing 10-min slices stay missing — re-fetching from CWA's
   historical API is out of scope.
 
-- **Long outage (24h – 7d)**: `bronze-daily-load`'s default lookback
-  is 7 days, so as long as crawler comes back within a week, the next
-  daily run absorbs all queued files. Verify after the next run:
+- **Outage up to 2 days**: no action either. Each default run loads the
+  two most recent UTC-dated folders, so one missed run is picked up by
+  the next one.
+
+- **Outage longer than 2 days**: the job has no lookback window. A
+  default run loads the two most recent UTC-dated folders; anything
+  older is loaded one folder per execution with `YESTERDAY`:
+  ```bash
+  for d in 2026-10-15 2026-10-16 2026-10-17; do
+    gcloud run jobs execute bronze-daily-load --region=asia-east1 \
+      --update-env-vars=YESTERDAY=$d --wait
+  done
+  ```
+  The override applies to that execution only. Run the days one after
+  another, never in parallel: every run uses the same
+  `observations_daily_staging` table. For long ranges it is quicker to
+  run `YESTERDAY=<day> infra/bq/daily_load.sh` in a local loop (about
+  10 s per day; this is how 2026-05-09 → 06-01 and 2026-10-15 → 12-04
+  were backfilled on 2026-12-05).
+
+  Verify afterwards:
   ```bash
   bq query --use_legacy_sql=false --location=asia-east1 \
     'SELECT DATE(measure_at) AS day, COUNT(*) AS n
@@ -97,14 +115,6 @@ crawler's GCS write SA. Check Scheduler execution history.
      GROUP BY day ORDER BY day DESC'
   ```
   Expect ~144 × N_stations rows per day under healthy conditions.
-
-- **Long outage (> 7d)**: widen the lookback for one manual run:
-  ```bash
-  gcloud run jobs execute bronze-daily-load --region=asia-east1 \
-    --update-env-vars=LOOKBACK_DAYS=30 --wait
-  ```
-  Then revert the env var via `terraform apply` (or wait for next CD
-  push). One-time elevation, not a permanent change.
 
 ## §2 — Bronze MERGE failure (`bronze-daily-load`)
 
@@ -150,9 +160,9 @@ gcloud run jobs execute bronze-daily-load --region=asia-east1 --wait
 If multiple days missed:
 
 ```bash
-# Widen the window for one run
+# A default run covers the last two folders. Older days: one per run.
 gcloud run jobs execute bronze-daily-load --region=asia-east1 \
-  --update-env-vars=LOOKBACK_DAYS=14 --wait
+  --update-env-vars=YESTERDAY=2026-05-08 --wait
 ```
 
 Verify by row count per day (same query as §1 above).
@@ -208,7 +218,7 @@ re-run after fixing:
 ```bash
 # Run just the broken model + everything downstream of it
 gcloud run jobs execute dbt-weekly-build --region=asia-east1 \
-  --update-env-vars="DBT_ARGS=run --select <model_name>+" --wait
+  --args="run,--select,<model_name>+" --wait
 ```
 
 (Whether this works depends on the Cloud Run Job's entrypoint;
@@ -222,7 +232,7 @@ incremental model:
 
 ```bash
 gcloud run jobs execute dbt-weekly-build --region=asia-east1 \
-  --update-env-vars="DBT_ARGS=build --select fct_measurements_10min --full-refresh" --wait
+  --args="build,--select,fct_measurements_10min,--full-refresh" --wait
 ```
 
 **Caveats on `--full-refresh`**:
