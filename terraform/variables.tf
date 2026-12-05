@@ -40,3 +40,9 @@ variable "schedules" {
     dbt-hourly-freshness = "0 * * * *"
   }
 }
+
+variable "crawler_sa" {
+  description = "Runtime service account of the weather-crawler Cloud Run service (created outside Terraform)"
+  type        = string
+  default     = "weather-creamer-cloud-run@side-project-staging.iam.gserviceaccount.com"
+}
