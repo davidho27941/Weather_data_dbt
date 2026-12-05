@@ -15,6 +15,10 @@
            'X', -99, -999, 990  →  NULL
            (990 = "calm wind, undefined direction")
 
+       Sunshine duration (caller passes extra_null_numeric=[-10]):
+           'X', -99, -999, -10  →  NULL
+           (-10 is undocumented; seen in runs on a handful of manned stations)
+
        Precipitation (caller passes zero_strings=['T'], zero_numerics=[-98]):
            'X', -99, -999  →  NULL
            'T'             →  0   (trace amount, too small to measure)

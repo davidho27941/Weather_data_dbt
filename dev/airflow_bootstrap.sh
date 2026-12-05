@@ -51,8 +51,14 @@ uv pip install --python .venv-airflow/bin/python \
 # cosmos >= 1.14 for ExecutionMode.WATCHER.
 # dbt-bigquery pinned to the same minor as the production dbt project
 # (weather_data_dbt/package-lock.yml says 1.11.x).
+#
+# apache-airflow is re-stated with its exact pin in this and the next
+# install. Without it the resolver is free to move Airflow: from cosmos
+# 1.16 on, an unpinned resolve replaces 2.10.3 with Airflow 3.x, which
+# broke dev/airflow_check.sh (DagBag lost `include_examples`).
 echo "==> Installing cosmos + dbt"
 uv pip install --python .venv-airflow/bin/python \
+  "apache-airflow==${AIRFLOW_VERSION}" \
   "astronomer-cosmos>=1.14,<2.0" \
   "dbt-core>=1.11,<1.12" \
   "dbt-bigquery>=1.11,<1.12"
@@ -66,6 +72,7 @@ uv pip install --python .venv-airflow/bin/python \
 # downgrade it again.
 echo "==> Aligning openlineage-python with openlineage-integration-common"
 uv pip install --python .venv-airflow/bin/python --upgrade \
+  "apache-airflow==${AIRFLOW_VERSION}" \
   "openlineage-python>=1.47"
 
 # --- Sanity check ------------------------------------------------------------

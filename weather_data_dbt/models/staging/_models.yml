@@ -121,7 +121,7 @@ models:
           uses SAFE_CAST, so '-99' and '-99.0' both translate.
 
       - name: sunshine_duration_10min_raw
-        description: Raw sunshine duration (STRING). Sentinels 'X' / '-99'. Only manned stations.
+        description: Raw sunshine duration (STRING). Sentinels 'X' / '-99' / '-10' (undocumented). Only manned stations.
       - name: sunshine_duration_10min
         description: Sunshine duration in hours over the 10-min bucket (FLOAT64).
 
