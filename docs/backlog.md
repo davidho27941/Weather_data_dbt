@@ -145,10 +145,17 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
   - [ ] `dags/cwa_source_freshness_v_2_0_0.py`：v2 的 `sources.json` 是緊湊格式且狀態首字大寫（`"status":"Pass"`），現有 `grep '"status": "error"'` 永遠不會命中；改用 dbt 的結束碼或解析 JSON
   - [ ] `build_dbt_docs.yml`：v2 的 `docs generate` 產出 `index.html` + `assets/` + `info_schema/`，沒有 `catalog.json`（加 `--write-catalog` 也沒看到）；改為發佈整個靜態網站，但不要連 `compiled/`、`run/` 一起發佈
   - [ ] v2 會自行在 `.gitignore` 加上 `dbt_internal_packages/`，先手動加入
+- 2026-12-05 追加驗證（皆通過）：
+  - [x] GitHub runner：`pip install dbt` 可安裝 2.0.14；`method: oauth` 以 CI 服務帳號金鑰檔認證成功；`--target ci` 取樣建置 78 項（72 通過、6 警告）。草稿 PR #19，已關閉未合併。
+  - [x] Cloud Run：linux/amd64 image（`python:3.11-slim` + `pip install dbt`）以 `dbt-runner` 服務帳號經 metadata server 認證成功，`debug` 與 `source freshness --target stg` 皆成功。臨時 Job `dbt-v2-test`、image tag `dbt-weather:v2-test`。
+  - [x] BigQuery 驅動預載：build 階段跑一次 `dbt debug`（認證失敗也無妨）即會把驅動下載到 `/root/.cache/com.getdbt/adbc/`；斷網的容器可正常 parse。
+  - [x] Airflow：Airflow 2.11.0 + cosmos 1.16.0 + dbt 2.0.14 可解析全部 DAG（轉換 DAG 24 個 task、11 個 model）；cosmos 對 `dbt ls` 自動改走 subprocess。
+- 升級時要一併處理：
+  - [ ] 安裝改為單一套件 `dbt`（或 Apache 2.0 的 `dbt-oss`，尚未測試），Dockerfile 加上驅動預載
+  - [ ] cosmos 1.16 以上要求 Airflow 2.11 以上，`dev/airflow_bootstrap.sh` 的 Airflow 2.10.3 要一起升；未受 constraint 約束的第二段安裝會把 `cryptography` 升到與 Airflow 2.11 不相容的版本（cosmos 寫快取時報 `MultiFernet ... is_encrypted`），需釘住
 - 尚未驗證：
-  - [ ] `method: oauth` 在 CI 的服務帳號金鑰檔與 Cloud Run metadata server 下是否可用（本機只驗了使用者的 gcloud 登入）
-  - [ ] 安裝改為單一套件 `dbt`（或 Apache 2.0 的 `dbt-oss`）；Cloud Run image 在 build 階段預先下載 BigQuery 驅動
-  - [ ] Airflow：cosmos 下限提到 1.16（處理 dbt 2.0 的版本）
+  - [ ] 轉換 DAG 在 v2 下實際執行（watcher 模式；DAG 寫死 `stg`，未在正式資料上試）
+  - [ ] v2 image 在 Cloud Run 上跑完整的每週建置（目前只跑了唯讀指令）
 - 順帶發現（與 v2 無關的既有問題，v2 才會警告）：`models/staging/_models.yml` 的 `stg_observations` 仍記載 `precipitation_raw`、`precipitation`、`sunshine_duration_10min_raw`、`sunshine_duration_10min` 四個已不存在的欄位，實際的 `*_daily_cumulative(_raw)` 與 `*_10min_window` 六個欄位沒有描述。
   - [ ] 更正 staging YAML 的欄位名稱與描述
 
