@@ -167,6 +167,17 @@ gcloud run jobs execute bronze-daily-load --region=asia-east1 \
 
 Verify by row count per day (same query as §1 above).
 
+- **`Access Denied` on `weather_raw` (or any `weather_*` dataset) for
+  `bronze-loader@` / `dbt-runner@` / `gha-ci@`**: dataset-level grants
+  live ON the dataset, so deleting and recreating a dataset silently
+  drops them, while Terraform state still believes they exist. This is
+  what happened on 2026-05-26 (all `weather_*` datasets were dropped
+  and rebuilt) and went unnoticed until 2026-12-05. Fix:
+  `terraform plan` (expect the `google_bigquery_dataset_iam_member`
+  resources as "to add") then `terraform apply`. The same symptom on
+  the dbt jobs is three staging views failing with everything else
+  SKIPPED.
+
 ## §3 — dbt weekly build failure (`dbt-weekly-build`)
 
 dbt build runs the full DAG with `--select +marts`. The DAG has 11
@@ -221,8 +232,9 @@ gcloud run jobs execute dbt-weekly-build --region=asia-east1 \
   --args="run,--select,<model_name>+" --wait
 ```
 
-(Whether this works depends on the Cloud Run Job's entrypoint;
-fallback is to wait for the next weekly run after CD pushes the fix.)
+`--args` replaces the job's default args (`build`) for that execution
+only; the entrypoint forwards them to dbt. Verified 2026-12-05 with
+`--args="build,--full-refresh"`.
 
 #### (c) Incremental state divergence
 

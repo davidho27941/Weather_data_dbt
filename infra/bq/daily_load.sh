@@ -37,11 +37,21 @@ if [ -n "${YESTERDAY:-}" ]; then
   echo "Daily load — target_date=${YESTERDAY} (override)"
 else
   # Oldest first, so the complete day lands before the partial one.
-  read -r -a TARGET_DATES <<< "$(python3 -c '
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-today = datetime.now(ZoneInfo("Asia/Taipei")).date()
-print(today - timedelta(days=2), today - timedelta(days=1))')"
+  #
+  # Plain `date`, no python: the cloud-sdk:slim image has no python3 on
+  # PATH. TZ is the POSIX form "UTC-8" (= UTC+8; Taiwan has no DST) so it
+  # works without tzdata. GNU date (the image) takes -d, BSD date (macOS,
+  # for local runs) takes -v.
+  taipei_days_ago() {
+    TZ=UTC-8 date -d "$1 days ago" +%F 2>/dev/null || TZ=UTC-8 date -v"-$1d" +%F
+  }
+  TARGET_DATES=("$(taipei_days_ago 2)" "$(taipei_days_ago 1)")
+  for d in "${TARGET_DATES[@]}"; do
+    if [[ ! "${d}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+      echo "Error: could not compute default target dates (got '${d}')." >&2
+      exit 1
+    fi
+  done
   echo "Daily load — target_dates=${TARGET_DATES[*]} (default: day before yesterday + yesterday, Asia/Taipei)"
 fi
 echo "             project=${PROJECT}  location=${LOCATION}"

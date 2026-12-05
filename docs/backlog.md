@@ -51,11 +51,17 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - [x] 2026-12-05：`dbt build --target dev --full-refresh` 全量 bronze 通過（PASS=73 WARN=5 ERROR=0）。改用 `dev` target（輸出 `weather_dev_*`），不動正式 stg 資料集。
       首次執行有 1 個失敗，因而追加：日照 `-10` sentinel → NULL、違反單調後下一筆也 NULL、CI 取樣改以 bronze `max(measure_at)` 為基準（原本以現在時間為基準，bronze 過期時取到 0 筆）。細節見 `docs/pr_desc.md`。
 - [x] 2026-12-05：站 `467571` 04-26 → 04-27 台北邊界抽查符合 ADR-004（00:00 原始 13.0、清理後 0、window NULL）
-- [~] PR #11 已開（2026-12-05），dbt CI 與 dag check 皆通過；待合併。dag check 原本因 bootstrap 未鎖 Airflow 版本（被升到 3.x）而失敗，已在同一 PR 修正。
-- [ ] 合併後在 `stg` 跑一次 `dbt build --full-refresh`（增量模型只回看 10 天，不重建的話舊語意資料會留著）；`weather_dev_*` 資料集驗證完可刪
+- [x] 2026-12-05：PR #11 合併（merge commit `a3f9e84`），dbt CD / bronze CD 成功，三個 Job 換到 image `a3f9e846aa0a`
+- [x] 2026-12-05：`stg` 以 Cloud Run Job 執行 `build --full-refresh` 成功（execution `dbt-weekly-build-sqmm7`，PASS=73 WARN=5 ERROR=0，marts 2,801 萬筆）
+- [ ] `weather_dev_*` 三個資料集是驗證用的，確認不需要後可刪
 - 完成條件：PR 合併進 main，GitHub Pages 的 dbt docs 反映新欄位描述。
 
 ### 5. 恢復三個 PAUSED 的 Cloud Scheduler 排程
+- **2026-12-05 更正成因**：稽核紀錄顯示 2026-05-26 13:50 UTC 全部 `weather_*` dataset 被刪除後重建（`weather_raw` 14:01、stg 三個 14:19）。
+  dataset 層級授權隨刪除消失，`dbt-runner` / `bronze-loader` / `gha-ci` 自那時起無權限，Terraform state 卻仍記著授權；
+  bronze 停在 13:50 就是刪除的時刻。先前記的「因 `accepted_range` 失敗而暫停」只是其中一部分。2026-12-05 以 `terraform apply` 補回 9 筆授權。
+- [x] 2026-12-05：bronze 回補 2026-05-09 → 06-01 與 2026-10-15 → 12-04（本機逐日執行 `daily_load.sh`），現為 28,013,770 筆、最新 2026-12-04 23:40 UTC
+- [x] 2026-12-05：載入器預設改為載入最近兩個 UTC 資料夾（原本只載 18 小時滿的「昨天」）；runbook 的 `LOOKBACK_DAYS` / `DBT_ARGS` 指令更正
 - 現況：`bronze-daily-load`、`dbt-weekly-build`、`dbt-hourly-freshness` 自 2026-05-26 起 PAUSED；
   bronze 表最新 `measure_at` 為 2026-05-26 13:50（約 2,543 萬筆）。GCS 自 2026-10-15 起已恢復進料。
 - [ ] 先手動跑一次 `bronze-daily-load`，依 `docs/runbook.md` §2 把載入視窗放寬到涵蓋 2026-10-15 之後
