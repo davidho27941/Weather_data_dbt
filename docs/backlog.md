@@ -150,6 +150,7 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
   - [x] Cloud Run：linux/amd64 image（`python:3.11-slim` + `pip install dbt`）以 `dbt-runner` 服務帳號經 metadata server 認證成功，`debug` 與 `source freshness --target stg` 皆成功。臨時 Job `dbt-v2-test`、image tag `dbt-weather:v2-test`。
   - [x] BigQuery 驅動預載：build 階段跑一次 `dbt debug`（認證失敗也無妨）即會把驅動下載到 `/root/.cache/com.getdbt/adbc/`；斷網的容器可正常 parse。
   - [x] Airflow：Airflow 2.11.0 + cosmos 1.16.0 + dbt 2.0.14 可解析全部 DAG（轉換 DAG 24 個 task、11 個 model）；cosmos 對 `dbt ls` 自動改走 subprocess。
+- 效能比較（2026-12-06，本機、`--target dev`、v1 = 1.12.8、v2 = 2.0.14，取中位數）：parse 4.2 秒 → 1.9 秒、docs generate 9.3 秒 → 4.7 秒；但完整建置 62 秒 → 68 秒、增量建置 55 秒 → 65 秒，v2 反而慢 10–16%。BigQuery 端的 job 數、計費量、查詢總時間兩者相同，差距在 dbt 排程查詢的方式。結論：升 v2 的理由不是速度。
 - 升級時要一併處理：
   - [ ] 安裝改為單一套件 `dbt`（或 Apache 2.0 的 `dbt-oss`，尚未測試），Dockerfile 加上驅動預載
   - [ ] cosmos 1.16 以上要求 Airflow 2.11 以上，`dev/airflow_bootstrap.sh` 的 Airflow 2.10.3 要一起升；未受 constraint 約束的第二段安裝會把 `cryptography` 升到與 Airflow 2.11 不相容的版本（cosmos 寫快取時報 `MultiFernet ... is_encrypted`），需釘住
