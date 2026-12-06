@@ -10,14 +10,14 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 
 ## P0 — 資料正在流失或有安全疑慮，本週內處理
 
-### 1. 保住 dbt 分支上未提交的工作
+### 1. 保住 dbt 分支上未提交的工作 — **完成**（2026-12-06）
 - [x] 2026-10-20：模型/ADR/README 與 runbook、cost_performance、wif_migration（en/zh）、backlog 已分三個 commit 推上 origin（`6e079cd`、`1122786`、`2d6c8e8`）。原規劃 commit 清單：
       （`stg_observations.sql`、`stg_rain_fall_stations.sql`、`_models.yml`、ADR-004、README、
       `docs/runbook.md`、`docs/cost_performance.md`、`docs/wif_migration*.md`、`docs/portfolio_gap_analysis.md`、
       `weather_data_dbt/setup_sa.sh`）
 - [x] `portfolio_gap_analysis.md` 決定不入庫（2026-10-20）；已加入本機 `.git/info/exclude`，檔案保留在工作目錄
 - [x] `weather_data_dbt/setup_sa.sh` 決定不入庫（2026-10-20）；已加入本機 `.git/info/exclude`
-- [ ] 處理 `stash@{0}`（掛在 `feat/refactor-sql` 上，2026-05 留下）：內容僅為 `.gitignore` 加 `docs/` 一行，已過時，建議 `git stash drop`
+- [x] 2026-12-06：已 `git stash drop`。該 stash（2026-05-09 建於 `feat/refactor-sql`）只在 `.gitignore` 加了 `docs/` 一行，`docs/` 現已入庫，內容過時
 - 完成條件：`git status` 乾淨，分支已推上 origin。
 
 ### 2. 更換 CWA API token — **完成**（2026-10-20）
