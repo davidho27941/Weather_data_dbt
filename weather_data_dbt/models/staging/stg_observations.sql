@@ -218,7 +218,22 @@ enforced_reset as (
             then 0.0
             else sunshine_duration_10min
         end as sunshine_duration_10min
-    )
+    ),
+        -- The value the override above discards. At Taipei 00:00 CWA still
+        -- reports the PREVIOUS Taipei day's total, which is CWA's own
+        -- end-of-day figure and includes the last ten minutes of that day.
+        -- Kept (NULL on every other row) so the daily, weekly and monthly
+        -- rollups can use it; see int_measurements__daily_totals.
+        case
+            when extract(hour from measure_at at time zone 'Asia/Taipei') = 0
+             and extract(minute from measure_at at time zone 'Asia/Taipei') = 0
+            then precipitation
+        end as precipitation_previous_day_total,
+        case
+            when extract(hour from measure_at at time zone 'Asia/Taipei') = 0
+             and extract(minute from measure_at at time zone 'Asia/Taipei') = 0
+            then sunshine_duration_10min
+        end as sunshine_duration_previous_day_total
     from translated
 ),
 
@@ -329,6 +344,9 @@ select
         -- no longer triggers this branch in normal operation.
         else null
     end as precipitation_10min_window,
+    -- Sentinel-translated value CWA reported at Taipei 00:00, i.e. the
+    -- previous Taipei day's total. NULL on all other rows.
+    precipitation_previous_day_total,
 
     -- ----- sunshine duration: same dual-column treatment -----------------
     sunshine_duration_10min_raw as sunshine_duration_daily_cumulative_raw,
@@ -343,6 +361,7 @@ select
         -- Monotonicity violation: same rationale as precipitation above.
         else null
     end as sunshine_duration_10min_window,
+    sunshine_duration_previous_day_total,
 
     -- ----- strings, geo, time, provenance --------------------------------
     weather_status_raw,

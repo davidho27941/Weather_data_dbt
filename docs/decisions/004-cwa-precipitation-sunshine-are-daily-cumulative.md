@@ -167,7 +167,8 @@ Consequences:
   the more accurate source. The window-sum rollup understates: by a few
   percent in months with near-complete data, by a quarter to a third in
   2026-11. Other months with many missed observations were not measured.
-  Changing the rollup facts to use the cumulative is an open decision.
+  Decided on 2026-12-06: the daily, weekly and monthly facts now use the
+  cumulative. See "Amendment (2026-12-06)" below.
 - The "00:00 carries the previous day's total" rule holds almost always
   but not always (e.g. `467420` on 2026-01-05: 9.9 h at 23:50, 0.4 h at
   the next 00:00).
@@ -218,6 +219,8 @@ Tests in `_models.yml` are rebased onto the derived columns:
 
 Rollup facts switch from `SUM(precipitation_daily_cumulative)` to `SUM(precipitation_10min_window)` — the only correct way to total precipitation across a bucket. `SUM(sunshine_duration_10min_window)` likewise.
 
+> Superseded for the daily, weekly and monthly facts by the "Amendment (2026-12-06)" below. Summing the cumulative is still wrong; summing the windows turned out to lose too much. Only the hourly fact still sums the windows.
+
 ## Alternatives considered
 
 - **Widen the test thresholds, leave the column as-is.** Smallest diff. Stops the alert. Does not fix the silent rollup bug — `SUM(cumulative)` is still wrong regardless of the test threshold. Rejected: the alert is the symptom, the SUM is the disease.
@@ -242,6 +245,86 @@ Rollup facts switch from `SUM(precipitation_daily_cumulative)` to `SUM(precipita
   - **Backfill behavior on `--full-refresh`.** Because the derivation needs the full partition to compute, a full-refresh recomputes correctly from bronze without any extra state. No `_state` table needed. But a *partial* refresh (e.g. selecting just the last 6 hours) will produce a NULL at the first row of that partial window because LAG has nothing to look back at — this is fine for re-running the full incremental window, surprising for ad-hoc partial selects. Documented at the model level rather than worked around.
   - **A new field with similar semantics** (e.g. CWA adds a new "cumulative" weather element in a future spec revision) needs the same LAG treatment, not just a column-list change. The `sentinel_translation_invariant` test catches sentinel-mapping mistakes but not semantics-mapping mistakes; reviewers of CWA-spec-driven changes need to ask "is this a window value or a running total?" explicitly.
   - **Rollup precipitation totals are approximate, and mostly low.** Every NULL window (00:00 row, sentinel neighbours, > 15 min gaps, violations) drops that bucket's increment from `SUM`. Measured on full bronze (2024-08-31 → 2026-05-26, dev build of 2026-12-05): summed windows recover 838,349 mm of the 939,962 mm implied by end-of-day cumulatives (89%); 14,784 of 51,741 rainy station-days under-count. Consumers needing an exact daily total should take `MAX(precipitation_daily_cumulative)` over the Taipei day from `fct_measurements_10min`; `precipitation_obs_count` on the rollups shows how many buckets contributed. Switching the daily rollup itself to the cumulative endpoint is a candidate follow-up. The reverse also occurs on 57 station-days (+297 mm in total): the cumulative drops mid-day and then climbs steadily again (e.g. `CAF030`, 2026-04-04: `48.0 → 1.0 → 15.0 → 31.0 → 41.0 → 50.5`), which looks like a gauge counter restart rather than a glitch. The windows after the drop are kept, so the summed windows exceed the end-of-day cumulative there; which of the two is closer to the true daily total is not determinable from this feed.
+
+## Amendment (2026-12-06): daily, weekly and monthly totals use the cumulative
+
+`precipitation_sum` and `sunshine_duration_sum` in `fct_measurements_daily`,
+`fct_measurements_weekly` and `fct_measurements_monthly` no longer sum the
+10-min window column. They come from a new model,
+`int_measurements__daily_totals`, one row per station and Asia/Taipei day:
+
+```
+total(D) = greatest(
+    max(*_daily_cumulative) over the observations of D,
+    the value CWA reported at 00:00 of D+1
+)                     -- whichever exists when the other is NULL
+```
+
+The 00:00 value is CWA's own end-of-day total. Staging forces the cleaned
+cumulative to 0 on that row, so it now also keeps the value it replaced, in
+`precipitation_previous_day_total` / `sunshine_duration_previous_day_total`
+(NULL on every other row; not exposed in `fct_measurements_10min`). Weekly
+and monthly sum the daily totals. Column names are unchanged.
+`precipitation_max` and the `*_obs_count` columns still describe the window
+column. `fct_measurements_hourly` is unchanged and still sums the windows.
+
+Why: the window sum loses every interval that follows a missing or sentinel
+observation, and the loss is concentrated on wet days with missed crawls.
+Over the full table (204,181 station-days, 2024-08-31 to 2026-12-06):
+
+| | Window sum (before) | Daily total (after) |
+|---|---|---|
+| Rain | 876,549 mm | 998,721 mm |
+| Sunshine | 93,494 h | 100,445 h |
+
+By month the window sum was 60% to 98% of the new rain total. The worst
+are 2025-08 (60.3%), 2025-06 (60.4%), 2026-12 (61.2%, six days so far),
+2026-10 (63.5%, data from the 15th), 2024-08 (74.7%, one day) and 2026-11
+(76.6%). Example: station `467441`, 2025-06-13, 55 of 144 observations, the
+first at 14:20 already reading 186.0 mm. Window sum 4.0 mm; cumulative
+191.0 mm; CODiS 191.0 mm.
+
+Checked against CODiS daily values for the 31 manned stations in the two
+worst months (same method as the reconciliation above, station-days where
+all values exist):
+
+| Month | Rain station-days | New total | Window sum | Within 0.5 mm of CODiS | Sunshine: new total | Sunshine: window sum |
+|---|---|---|---|---|---|---|
+| 2025-06 | 519 | 96.9% | 53.0% | 98.8% | 99.5% | 92.2% |
+| 2025-08 | 846 | 100.0% | 67.8% | 100.0% | 99.2% | 96.3% |
+
+The other 344 stations and the remaining months were not compared with
+CODiS.
+
+Limits that remain:
+
+- **Lower bound when the end of the day is missing.** If the late
+  observations of D and the 00:00 sample of D+1 are all absent, the total
+  is the cumulative at the last observation we have. This is the whole of
+  the 2025-06 shortfall above: on 2025-06-11 only 29 observations exist,
+  none late in the day (`467540`: 7.0 mm against CODiS 50.5 mm). The facts
+  do not flag such days yet; `observation_count` is the only hint.
+- **No usable 00:00 value: last ten minutes not counted.** 23,263
+  station-days (11%, counted in the built model) fall back to the day
+  maximum.
+- **Suspect cumulative values are taken at face value.** (Counts from an
+  ad-hoc query on the 10-minute fact before the change.) 96 station-days
+  have a day maximum more than 0.5 mm above the day's last reading (1,885
+  mm, 0.19% of the total; most are early resets, a few look like bad
+  values, e.g. `72M360` on 2025-07-28), and on 25 station-days the 00:00
+  value exceeds the day maximum by more than 10 mm (369 mm; `C2H9J0` on
+  2026-04-04 jumps from 2.0 to 74.0).
+- **Mid-day counter restarts.** Where the cumulative drops and climbs
+  again, the maximum misses what fell before the drop (see the note on
+  `CAF030` above). The window sum handled those days better.
+- **Midnight attribution.** When CWA has already reset by 00:00, rain in
+  the ten minutes around midnight can land on the previous day.
+
+Operational note: `int_measurements__cleaned` is incremental with
+`append_new_columns`, so the two new columns are NULL on existing rows
+until that table is fully refreshed, and the daily fact only rewrites the
+last 10 days. Deploying this change needs one `dbt build --full-refresh`.
+The singular test `previous_day_total_populated` fails until that is done.
 
 ## References
 
