@@ -19,7 +19,7 @@ codis as (
 
 select
     station_id,
-    {{ station_type_label('codis.codis_attribute') }} as station_type,
+    {{ station_type_label('codis.codis_attribute', 'station_id') }} as station_type,
     original_station_id,
     new_station_id,
     station_status,

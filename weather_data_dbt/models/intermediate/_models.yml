@@ -36,4 +36,4 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業站', '其他']
+                values: ['署屬有人站', '自動氣象站', '自動雨量站', '農業站', '其他']

@@ -19,7 +19,7 @@ codis as (
 
 select
     station_id,
-    {{ station_type_label('codis.codis_attribute') }} as station_type,
+    {{ station_type_label('codis.codis_attribute', 'station_id') }} as station_type,
     station_name,
     -- Cast city_code / town_code to STRING. Bronze's bq autodetect inferred
     -- INT64 from the all-numeric values, but the union with CWA stations

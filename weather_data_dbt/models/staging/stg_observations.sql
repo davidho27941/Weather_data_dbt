@@ -122,7 +122,7 @@ translated as (
         station_name,
         -- CODiS category first; stations CODiS does not list are '其他'.
         -- Bronze's own station_type (station_id prefix rule) is not exposed.
-        {{ station_type_label('codis.codis_attribute') }} as station_type,
+        {{ station_type_label('codis.codis_attribute', 'station_id') }} as station_type,
 
         -- station capability flags. Still the old rule: bronze's prefix-based
         -- type ('46…' = 有人站), not data values and not the CODiS category.

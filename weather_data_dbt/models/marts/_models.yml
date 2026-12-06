@@ -20,7 +20,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業站', '其他']
+                values: ['署屬有人站', '自動氣象站', '自動雨量站', '農業站', '其他']
       - name: station_source
         tests:
           - accepted_values:
@@ -79,7 +79,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業站', '其他']
+                values: ['署屬有人站', '自動氣象站', '自動雨量站', '農業站', '其他']
       - name: has_pressure_sensor
         description: Station carries a pressure sensor (only manned stations).
       - name: has_sunshine_sensor
@@ -232,7 +232,7 @@ models:
       - name: sunshine_duration_daily_cumulative_raw
         description: |
           Original CWA value (STRING) verbatim from O-A0003-001. Daily
-          cumulative per ADR-004; only manned (有人站) stations populate it.
+          cumulative per ADR-004; only manned (署屬有人站) stations populate it.
           **Note**: at Taipei 00:00 the raw value carries the previous Taipei
           day's daily total — CWA's reset lags into the 00:10 sample.
       - name: sunshine_duration_daily_cumulative
@@ -241,7 +241,7 @@ models:
           current Asia/Taipei day's local midnight. **Strict 00:00 reset
           enforced** (per ADR-004): at Taipei 00:00 sharp this column is
           overridden to 0.0 even though the raw column may still carry
-          CWA's previous-day leftover. Only manned (有人站) stations populate
+          CWA's previous-day leftover. Only manned (署屬有人站) stations populate
           this. Daily endpoint may differ from CWA's web-portal CSV (CODiS)
           by ~1-2 hours due to a known CWA-internal inconsistency between
           the O-A0003-001 API and the CODiS post-processed hourly output;

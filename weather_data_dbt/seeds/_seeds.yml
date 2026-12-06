@@ -22,8 +22,9 @@ seeds:
         tests: [not_null, unique]
       - name: codis_attribute
         description: >
-          CODiS `stationAttribute`: `cwb` (CWA manned station), `agr`
-          (agricultural station), `auto` (automatic station).
+          CODiS `stationAttribute`: `cwb` (署屬有人站), `agr` (農業站),
+          `auto` (自動氣象站 and 自動雨量站 together; the staging models
+          split them by station code, C0 / C1).
         tests:
           - not_null
           - accepted_values:

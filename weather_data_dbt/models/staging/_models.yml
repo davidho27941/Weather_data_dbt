@@ -29,12 +29,12 @@ models:
       - name: station_name
         description: Station name (zh-TW).
       - name: station_type
-        description: 有人站 (manned) / 農業站 (agricultural) / 自動站 (automatic), from the CODiS station list; 其他 for stations CODiS does not list.
+        description: CODiS category and name — 署屬有人站 / 自動氣象站 / 自動雨量站 / 農業站; 其他 for stations CODiS does not list.
         tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業站', '其他']
+                values: ['署屬有人站', '自動氣象站', '自動雨量站', '農業站', '其他']
 
       # ----- capability flags -----
       - name: has_pressure_sensor
@@ -179,12 +179,12 @@ models:
           - not_null
           - unique
       - name: station_type
-        description: CODiS category (有人站 / 農業站 / 自動站); 其他 for stations CODiS does not list.
+        description: CODiS category and name — 署屬有人站 / 自動氣象站 / 自動雨量站 / 農業站; 其他 for stations CODiS does not list.
         tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業站', '其他']
+                values: ['署屬有人站', '自動氣象站', '自動雨量站', '農業站', '其他']
       - name: ingest_source
         description: "'manned' (C-B0074-001) or 'unmanned' (C-B0074-002)."
         tests:
