@@ -29,8 +29,17 @@ set -euo pipefail
 
 PROJECT="${GCP_PROJECT_ID:-side-project-staging}"
 LOCATION="${BQ_LOCATION:-asia-east1}"
+DATASET="${BQ_DATASET:-weather_raw}"
+BUCKET="${GCS_BUCKET:-side-project-weather-data}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SQL_FILE="${SCRIPT_DIR}/daily_load.sql"
+SCHEMA_FILE="${SCRIPT_DIR}/schemas/observations.json"
+STAGING_TABLE="${DATASET}.observations_daily_staging"
+
+if [ ! -f "${SCHEMA_FILE}" ]; then
+  echo "Error: schema file not found: ${SCHEMA_FILE}" >&2
+  exit 1
+fi
 
 if [ -n "${YESTERDAY:-}" ]; then
   TARGET_DATES=("${YESTERDAY}")
@@ -59,8 +68,27 @@ echo "             project=${PROJECT}  location=${LOCATION}"
 # --location is mandatory: weather_raw is in asia-east1 but bq's default
 # is US, so without it the query lands on the wrong region and errors
 # out with "Dataset weather_raw was not found in location US".
+#
+# Two steps per day:
+#   1. bq load the day's files into the staging table with the explicit
+#      schema (every measurement and code is STRING). Never autodetect: it
+#      turns "09007" into 9007 and "2.0" into 2. --ignore_unknown_values
+#      because the schema lists only the fields bronze keeps.
+#   2. daily_load.sql MERGEs the staging table into bronze and drops it.
 for TARGET_DATE in "${TARGET_DATES[@]}"; do
   echo "==> loading ${TARGET_DATE}"
+  bq load \
+    --project_id="${PROJECT}" \
+    --location="${LOCATION}" \
+    --source_format=NEWLINE_DELIMITED_JSON \
+    --schema="${SCHEMA_FILE}" \
+    --replace \
+    --max_bad_records=0 \
+    --ignore_unknown_values \
+    "${STAGING_TABLE}" \
+    "gs://${BUCKET}/weather_data/${TARGET_DATE}/*.json"
+
+  echo "==> merging ${TARGET_DATE}"
   bq query \
     --project_id="${PROJECT}" \
     --location="${LOCATION}" \

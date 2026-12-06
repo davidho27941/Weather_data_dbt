@@ -69,10 +69,19 @@ Skip the legacy load entirely with `LEGACY_GCS_PATH= ./01_bulk_load_staging.sh`
 
 ## Daily ongoing load
 
-The daily load logic lives in [`daily_load.sql`](daily_load.sql) — a single
-multi-statement BigQuery script that does `LOAD DATA OVERWRITE` →
-`MERGE` → `DROP TABLE`. The SQL is the canonical source of truth; how it gets
-invoked depends on environment.
+The daily load has two parts, both run by [`daily_load.sh`](daily_load.sh):
+
+1. `bq load` of one day's files into the transient table
+   `observations_daily_staging`, with the explicit schema in
+   [`schemas/observations.json`](schemas/observations.json) (the same one
+   the bulk load uses).
+2. [`daily_load.sql`](daily_load.sql): `MERGE` into bronze → `DROP TABLE`.
+
+The load must not use schema autodetect. CWA sends every value as a JSON
+string and autodetect converts the numeric-looking ones: county and town
+codes lose their leading zero (`"09007"` → `9007`) and measurement text is
+rewritten (`"2.0"` → `"2"`). That happened to everything the daily load
+wrote from 2026-05-09 until this was fixed in 2026-12.
 
 ### Production: Cloud Run Job `bronze-daily-load`
 
@@ -175,10 +184,10 @@ so re-running on schedule changes is safe. It registers the trigger
 YESTERDAY=2026-05-08 ./daily_load.sh
 ```
 
-The shell wrapper is a thin `bq query` invocation around `daily_load.sql`
-that passes `--parameter='target_date:STRING:...'`. Useful before the
-Scheduled Query is deployed, for one-off backfills, or for CI/cron-style
-execution if you prefer that pattern over BQ schedules.
+The shell wrapper loads the staging table with `bq load` and then runs
+`daily_load.sql` with `--parameter='target_date:STRING:...'`. The SQL on
+its own no longer loads anything, so always go through the wrapper, for
+production, one-off backfills and local runs alike.
 
 ## Verification queries
 
