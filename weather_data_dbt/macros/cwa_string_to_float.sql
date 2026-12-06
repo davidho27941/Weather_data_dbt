@@ -23,8 +23,9 @@
            'X', -99, -999  →  NULL
            'T'             →  0   (trace amount, too small to measure)
            -98             →  0   (no rain in past 6 hours)
-           Precipitation in legacy backfill also carries -990 as an
-           undocumented sentinel — pass extra_null_numeric=[-990] to drop it.
+           Precipitation also carries -990, which the CWA standard does
+           not document and the API still sends — pass
+           extra_null_numeric=[-990] to map it to NULL (see stg_observations).
 
    Why numeric comparison via SAFE_CAST?
        Legacy and new data disagree on string format: legacy stores

@@ -30,7 +30,15 @@
             'X' / -99 / -999            → NULL
             'T'                         → 0   (trace amount, semantically no rain)
             -98                         → 0   (no rain in past 6 hours)
-            -990                        → NULL (undocumented legacy sentinel)
+            -990                        → NULL (undocumented; see below)
+
+        -990 is not in the CWA data standard (V1.05, 2025-07-17) but the API
+        still sends it, almost only for manned stations, where it behaves
+        like "no measurable rain so far today": it follows 0, never a
+        positive value, and is followed by -990 or a small positive value.
+        The documented trace code 'T' never occurs. Because the meaning is
+        inferred, the cleaned value stays NULL; `precipitation_status`
+        records that an observation was made (`code_990`). ADR-004.
 
         Strings (weather_status, visibility):
             '-99' / 'X'                 → NULL
@@ -143,7 +151,8 @@ translated as (
         {% endfor %}
 
         -- ----- precipitation: raw + cleaned ('T' / -98 → 0; rest → NULL) -----
-        -- Legacy data carries an undocumented -990 sentinel; treat it as NULL.
+        -- -990 is undocumented and still sent by the API; the cleaned value
+        -- stays NULL and precipitation_status says `code_990`.
         precipitation as precipitation_raw,
         {{ cwa_string_to_float(
             'precipitation',
@@ -151,6 +160,20 @@ translated as (
             zero_numerics=[-98],
             extra_null_numeric=[-990]
         ) }} as precipitation,
+        -- What kind of value CWA sent, named after the code rather than an
+        -- interpretation. Lets consumers tell "no observation" (missing,
+        -- malfunction) from "observed, but not a number" (code_990, trace,
+        -- no_rain_6h) without knowing the sentinel values.
+        case
+            when precipitation is null then null
+            when precipitation = 'X' then 'malfunction'
+            when precipitation = 'T' then 'trace'
+            when safe_cast(precipitation as float64) = -990 then 'code_990'
+            when safe_cast(precipitation as float64) = -98 then 'no_rain_6h'
+            when safe_cast(precipitation as float64) in (-99, -999) then 'missing'
+            when safe_cast(precipitation as float64) >= 0 then 'measured'
+            else 'unknown'
+        end as precipitation_status,
 
         -- ----- string measurements: raw + cleaned ----------------------------
         weather_status as weather_status_raw,
@@ -349,6 +372,7 @@ select
     -- Sentinel-translated value CWA reported at Taipei 00:00, i.e. the
     -- previous Taipei day's total. NULL on all other rows.
     precipitation_previous_day_total,
+    precipitation_status,
 
     -- ----- sunshine duration: same dual-column treatment -----------------
     sunshine_duration_10min_raw as sunshine_duration_daily_cumulative_raw,

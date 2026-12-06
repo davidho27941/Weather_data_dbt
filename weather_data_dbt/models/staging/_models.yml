@@ -124,6 +124,12 @@ models:
           and 00:10). NULL on every other row. The cleaned cumulative on the
           same row is forced to 0; this column keeps the value it replaced.
           Used by int_measurements__daily_totals.
+      - name: precipitation_status
+        description: |
+          Kind of rainfall value CWA sent: measured, code_990 (the
+          undocumented -990), trace ('T'), no_rain_6h (-98), missing
+          (-99 / -999), malfunction ('X'), unknown. NULL when the raw value
+          is NULL. See fct_measurements_10min.precipitation_status.
       - name: sunshine_duration_previous_day_total
         description: Same as precipitation_previous_day_total, for sunshine (hours).
 

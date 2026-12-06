@@ -44,7 +44,12 @@ totals as (
         station_id,
         timestamp_trunc(timestamp(measure_date, 'Asia/Taipei'), week(monday), 'Asia/Taipei') as measure_at,
         sum(precipitation_total)        as precipitation_sum,
-        sum(sunshine_duration_total)    as sunshine_duration_sum
+        sum(sunshine_duration_total)    as sunshine_duration_sum,
+        -- Coverage of the period: days with at least one observation, and
+        -- how many of those have a total that is only a lower bound.
+        count(*)                                            as days_observed,
+        countif(precipitation_total_is_lower_bound)         as precipitation_days_lower_bound,
+        countif(sunshine_duration_total_is_lower_bound)     as sunshine_days_lower_bound
     from {{ ref('int_measurements__daily_totals') }}
     group by 1, 2
 ),
@@ -69,6 +74,7 @@ select
     b.wind_speed_avg, b.wind_speed_max, b.peak_gust_speed_max,
     t.precipitation_sum, b.precipitation_max, b.precipitation_obs_count,
     t.sunshine_duration_sum, b.sunshine_obs_count,
+    t.days_observed, t.precipitation_days_lower_bound, t.sunshine_days_lower_bound,
     b.uv_index_max,
     b.observation_count
 from bucketed b

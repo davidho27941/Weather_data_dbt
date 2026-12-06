@@ -49,6 +49,30 @@ models:
               config:
                 where: precipitation_total is not null
                 severity: warn
+      - name: precipitation_total_basis
+        description: |
+          Where the rainfall total came from. `api_end_of_day`: the value CWA
+          reported at 00:00 of the next day (CWA's own daily total).
+          `api_day_max`: the maximum cumulative among the day's observations,
+          used when the 00:00 value is absent, a sentinel, or below the day
+          maximum. NULL when there is no total. Values are prefixed with the
+          source so that other sources (e.g. CODiS) can be added later.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['api_end_of_day', 'api_day_max']
+      - name: precipitation_last_valid_at
+        description: Time of the day's last observation at which rainfall was observed, i.e. `precipitation_status` is measured, trace, no_rain_6h or code_990 (missing and malfunction do not count).
+      - name: precipitation_total_is_lower_bound
+        description: |
+          True when the rainfall total is `api_day_max`, rainfall was not
+          observed at 00:00 of the next day, and the last observation of
+          rainfall is before 23:50 Asia/Taipei: anything after that time is
+          not in the total, so the true total is at least this much. False
+          for `api_end_of_day`, when the last observation is at 23:50 (at
+          most the last ten minutes are missing), and when the day ends in
+          code_990 readings (observed, no measurable rain). NULL when there
+          is no total.
       - name: sunshine_duration_day_max
         description: Maximum cleaned cumulative sunshine (hours) among the day's observations.
       - name: sunshine_duration_at_next_midnight
@@ -64,6 +88,27 @@ models:
               config:
                 where: sunshine_duration_total is not null
                 severity: warn
+      - name: sunshine_duration_total_basis
+        description: |
+          Where the sunshine total came from. `api_end_of_day`: the value CWA
+          reported at 00:00 of the next day (CWA's own daily total).
+          `api_day_max`: the maximum cumulative among the day's observations,
+          used when the 00:00 value is absent, a sentinel, or below the day
+          maximum. NULL when there is no total. Values are prefixed with the
+          source so that other sources (e.g. CODiS) can be added later.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['api_end_of_day', 'api_day_max']
+      - name: sunshine_duration_last_valid_at
+        description: Time of the day's last observation with a usable sunshine value (not a sentinel).
+      - name: sunshine_duration_total_is_lower_bound
+        description: |
+          True when the sunshine total is `api_day_max` and the last usable
+          value is before 23:50 Asia/Taipei: anything after that time is not
+          in the total, so the true total is at least this much. False for
+          `api_end_of_day` and when the last usable value is at 23:50 (at most
+          the last ten minutes are missing). NULL when there is no total.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:

@@ -255,6 +255,27 @@ models:
                 inclusive: true
               config:
                 where: precipitation_10min_window is not null
+      - name: precipitation_status
+        description: |
+          What kind of value CWA sent for rainfall on this row, named after
+          the code and not an interpretation:
+            measured     a number >= 0
+            code_990     -990. Not in the CWA data standard (V1.05). Sent
+                         almost only by manned stations; behaves like "no
+                         measurable rain so far today" (it follows 0, never
+                         a positive value). The cleaned value is NULL
+                         because the meaning is inferred, not documented.
+            trace        'T' (documented; cleaned value 0). Not seen so far.
+            no_rain_6h   -98 (documented; cleaned value 0). Not seen so far.
+            missing      -99 / -999
+            malfunction  'X'
+            unknown      anything else
+          NULL when the raw value is NULL. Use it to tell "no observation"
+          from "observed, but not a number".
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['measured', 'code_990', 'trace', 'no_rain_6h', 'missing', 'malfunction', 'unknown']
       - name: sunshine_duration_daily_cumulative_raw
         description: |
           Original CWA value (STRING) verbatim from O-A0003-001. Daily
@@ -401,6 +422,15 @@ models:
               config:
                 severity: warn
       - name: measure_at
+        description: Start of the Asia/Taipei day as a TIMESTAMP (Taipei midnight; shown in UTC it is 16:00 of the previous day). Use `measure_date` for date logic.
+        tests: [not_null]
+      - name: measure_date
+        description: |
+          The Asia/Taipei calendar date of the row (DATE). Same day as
+          `measure_at`. The key to join daily values from other sources.
+          Also the guard for a missing full refresh: this incremental table
+          gets new columns as NULL on existing rows, so not_null fails until
+          `dbt build --full-refresh` has run.
         tests: [not_null]
       - name: observation_count
         tests:
@@ -421,16 +451,64 @@ models:
         description: Largest 10-min rainfall (mm) in the bucket, from `precipitation_10min_window`.
       - name: precipitation_obs_count
         description: Number of non-NULL `precipitation_10min_window` values in the bucket. Describes the window column, not `precipitation_sum`.
+      - name: precipitation_total_basis
+        description: |
+          Where the rainfall total came from. `api_end_of_day`: the value CWA
+          reported at 00:00 of the next day (CWA's own daily total).
+          `api_day_max`: the maximum cumulative among the day's observations,
+          used when the 00:00 value is absent, a sentinel, or below the day
+          maximum. NULL when there is no total. Values are prefixed with the
+          source so that other sources (e.g. CODiS) can be added later.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['api_end_of_day', 'api_day_max']
+      - name: precipitation_last_valid_at
+        description: Time of the day's last observation at which rainfall was observed, i.e. `precipitation_status` is measured, trace, no_rain_6h or code_990 (missing and malfunction do not count).
+      - name: precipitation_total_is_lower_bound
+        description: |
+          True when the rainfall total is `api_day_max`, rainfall was not
+          observed at 00:00 of the next day, and the last observation of
+          rainfall is before 23:50 Asia/Taipei: anything after that time is
+          not in the total, so the true total is at least this much. False
+          for `api_end_of_day`, when the last observation is at 23:50 (at
+          most the last ten minutes are missing), and when the day ends in
+          code_990 readings (observed, no measurable rain). NULL when there
+          is no total.
       - name: sunshine_duration_sum
         description: |
           Sunshine (hours) for the Taipei day, derived the same way as
           `precipitation_sum`.
       - name: sunshine_obs_count
         description: Number of non-NULL `sunshine_duration_10min_window` values in the bucket. Describes the window column, not `sunshine_duration_sum`.
+      - name: sunshine_duration_total_basis
+        description: |
+          Where the sunshine total came from. `api_end_of_day`: the value CWA
+          reported at 00:00 of the next day (CWA's own daily total).
+          `api_day_max`: the maximum cumulative among the day's observations,
+          used when the 00:00 value is absent, a sentinel, or below the day
+          maximum. NULL when there is no total. Values are prefixed with the
+          source so that other sources (e.g. CODiS) can be added later.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['api_end_of_day', 'api_day_max']
+      - name: sunshine_duration_last_valid_at
+        description: Time of the day's last observation with a usable sunshine value (not a sentinel).
+      - name: sunshine_duration_total_is_lower_bound
+        description: |
+          True when the sunshine total is `api_day_max` and the last usable
+          value is before 23:50 Asia/Taipei: anything after that time is not
+          in the total, so the true total is at least this much. False for
+          `api_end_of_day` and when the last usable value is at 23:50 (at most
+          the last ten minutes are missing). NULL when there is no total.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [station_id, measure_at]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "measure_date = date(measure_at, 'Asia/Taipei')"
 
   - name: fct_measurements_weekly
     description: |
@@ -470,6 +548,18 @@ models:
           `precipitation_sum`.
       - name: sunshine_obs_count
         description: Number of non-NULL `sunshine_duration_10min_window` values in the bucket. Describes the window column, not `sunshine_duration_sum`.
+      - name: days_observed
+        description: Days in the week with at least one observation for the station. A full week has 7 days; fewer means the sums cover only part of it.
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 7
+                inclusive: true
+      - name: precipitation_days_lower_bound
+        description: Of `days_observed`, the days whose rainfall total is only a lower bound (see fct_measurements_daily.precipitation_total_is_lower_bound). `precipitation_sum` understates by an unknown amount when this is above 0.
+      - name: sunshine_days_lower_bound
+        description: Same as `precipitation_days_lower_bound`, for sunshine.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -513,6 +603,18 @@ models:
           `precipitation_sum`.
       - name: sunshine_obs_count
         description: Number of non-NULL `sunshine_duration_10min_window` values in the bucket. Describes the window column, not `sunshine_duration_sum`.
+      - name: days_observed
+        description: Days in the month with at least one observation for the station. A full month has 28 to 31 days; fewer means the sums cover only part of it.
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 31
+                inclusive: true
+      - name: precipitation_days_lower_bound
+        description: Of `days_observed`, the days whose rainfall total is only a lower bound (see fct_measurements_daily.precipitation_total_is_lower_bound). `precipitation_sum` understates by an unknown amount when this is above 0.
+      - name: sunshine_days_lower_bound
+        description: Same as `precipitation_days_lower_bound`, for sunshine.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
