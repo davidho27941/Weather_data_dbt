@@ -17,8 +17,10 @@
     ready for ML training. One row per (station_id, measure_at). Sentinel
     values are NULL (cleaned by stg_observations).
 
-    Includes the station_capabilities flags so a model can choose to drop
-    rows with `has_pressure_sensor = false` if it depends on pressure.
+    Includes the per-station capability flags (int_station_capabilities) so
+    a model can choose to drop rows with `has_pressure_sensor = false` if it
+    depends on pressure. The flags say whether this dataset has values of
+    that kind for the station, not which instruments it owns.
 
     Per ADR-004, CWA O-A0003-001's Precipitation / SunshineDuration are
     daily-cumulative since Asia/Taipei midnight (NOT 10-min windows).
@@ -52,6 +54,12 @@ with measurements as (
 
 stations as (
     select * from {{ ref('dim_stations') }}
+),
+
+-- Per-station flags, computed over the station's whole history (not just
+-- the rows of this run), so every row of a station carries the same value.
+capabilities as (
+    select * from {{ ref('int_station_capabilities') }}
 )
 
 select
@@ -61,9 +69,9 @@ select
     m.station_type,
 
     -- station capability flags
-    m.has_pressure_sensor,
-    m.has_sunshine_sensor,
-    m.has_uv_sensor,
+    c.has_pressure_sensor,
+    c.has_sunshine_sensor,
+    c.has_uv_sensor,
 
     -- geography (from dim_stations, falls back to bronze geo if not in dim)
     coalesce(s.county_name, m.county_name) as county_name,
@@ -111,3 +119,4 @@ select
 
 from measurements m
 left join stations s using (station_id)
+left join capabilities c using (station_id)

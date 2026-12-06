@@ -20,12 +20,25 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業雨量站']
+                values: ['署屬有人站', '自動氣象站', '自動雨量站', '農業站', '其他']
       - name: station_source
         tests:
           - accepted_values:
               arguments:
                 values: ['cwa', 'rain_fall', 'observations']
+      - name: has_pressure_sensor
+        description: >
+          True if this dataset has at least one valid air pressure value for
+          the station. Not an instrument inventory: stations above 762 m
+          (鞍部, 阿里山, 玉山, 日月潭) are False because the API field is
+          sea-level pressure, which CWA does not give for them.
+        tests: [not_null]
+      - name: has_sunshine_sensor
+        description: True if this dataset has at least one valid sunshine duration value for the station (False for stations with no observations).
+        tests: [not_null]
+      - name: has_uv_sensor
+        description: True if this dataset has at least one valid UV index value for the station (False for stations with no observations).
+        tests: [not_null]
 
   # --------------- 10-minute fact ---------------
   - name: fct_measurements_10min
@@ -79,13 +92,20 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業雨量站']
+                values: ['署屬有人站', '自動氣象站', '自動雨量站', '農業站', '其他']
       - name: has_pressure_sensor
-        description: Station carries a pressure sensor (only manned stations).
+        description: >
+          True if this dataset has at least one valid air pressure value for
+          the station. Not an instrument inventory: stations above 762 m
+          (鞍部, 阿里山, 玉山, 日月潭) are False because the API field is
+          sea-level pressure, which CWA does not give for them.
+        tests: [not_null]
       - name: has_sunshine_sensor
-        description: Station carries a sunshine sensor (only manned stations).
+        description: True if this dataset has at least one valid sunshine duration value for the station.
+        tests: [not_null]
       - name: has_uv_sensor
-        description: Station carries a UV sensor (only manned stations).
+        description: True if this dataset has at least one valid UV index value for the station.
+        tests: [not_null]
 
       # raw + cleaned pairs
       - name: air_temperature_raw
@@ -232,7 +252,7 @@ models:
       - name: sunshine_duration_daily_cumulative_raw
         description: |
           Original CWA value (STRING) verbatim from O-A0003-001. Daily
-          cumulative per ADR-004; only manned (有人站) stations populate it.
+          cumulative per ADR-004; only manned (署屬有人站) stations populate it.
           **Note**: at Taipei 00:00 the raw value carries the previous Taipei
           day's daily total — CWA's reset lags into the 00:10 sample.
       - name: sunshine_duration_daily_cumulative
@@ -241,7 +261,7 @@ models:
           current Asia/Taipei day's local midnight. **Strict 00:00 reset
           enforced** (per ADR-004): at Taipei 00:00 sharp this column is
           overridden to 0.0 even though the raw column may still carry
-          CWA's previous-day leftover. Only manned (有人站) stations populate
+          CWA's previous-day leftover. Only manned (署屬有人站) stations populate
           this. Daily endpoint may differ from CWA's web-portal CSV (CODiS)
           by ~1-2 hours due to a known CWA-internal inconsistency between
           the O-A0003-001 API and the CODiS post-processed hourly output;

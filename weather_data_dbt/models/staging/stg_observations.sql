@@ -41,11 +41,13 @@
 
     Capability flags
     ----------------
-    PR #2's verify.sh found ~90% sentinel values for air_pressure /
-    sunshine_duration / uv_index. Those are NOT missing data — automatic
-    stations (C0/C1 prefix) don't carry those sensors at all. The
-    `has_*_sensor` columns let downstream distinguish "field not measured
-    at this station" from "measurement missing at this snapshot".
+    About 90% of air_pressure / sunshine_duration / uv_index values are
+    sentinels. Those are NOT missing data: most stations in this feed never
+    report those fields. The `has_*_sensor` flags that let downstream tell
+    "never reported by this station" from "missing at this snapshot" are
+    per-station facts, so they live in int_station_capabilities (computed
+    from the data) and are joined in dim_stations and fct_measurements_10min,
+    not here.
 
     Daily-cumulative semantics (precipitation / sunshine_duration)
     --------------------------------------------------------------
@@ -111,18 +113,18 @@ with bronze as (
     {%- endif %}
 ),
 
+codis as (
+    select station_id, codis_attribute from {{ ref('codis_station_attributes') }}
+),
+
 translated as (
     select
         -- ids and station context
         station_id,
         station_name,
-        station_type,
-
-        -- station capability flags (from station_type, not from data values).
-        -- Only manned stations (有人站) carry the full sensor suite.
-        station_type = '有人站' as has_pressure_sensor,
-        station_type = '有人站' as has_sunshine_sensor,
-        station_type = '有人站' as has_uv_sensor,
+        -- CODiS category first; stations CODiS does not list are '其他'.
+        -- Bronze's own station_type (station_id prefix rule) is not exposed.
+        {{ station_type_label('codis.codis_attribute', 'station_id') }} as station_type,
 
         -- ----- numeric measurements: raw + cleaned ---------------------------
         {% for col in numeric_columns -%}
@@ -168,6 +170,7 @@ translated as (
         ingest_at,
         ingest_source
     from bronze
+    left join codis using (station_id)
 ),
 
 {# Strict 00:00 reset enforcement (per ADR-004 §X).
@@ -280,11 +283,6 @@ select
     station_id,
     station_name,
     station_type,
-
-    -- capability flags
-    has_pressure_sensor,
-    has_sunshine_sensor,
-    has_uv_sensor,
 
     -- ----- numeric measurements unchanged --------------------------------
     air_temperature_raw,

@@ -1,0 +1,32 @@
+version: 2
+
+seeds:
+  - name: codis_station_attributes
+    description: |
+      Station category as listed by CWA's CODiS site
+      (https://codis.cwa.gov.tw/), one row per station ID. Snapshot taken
+      2026-12-06 from the site's station list; it is not refreshed
+      automatically. Re-export and replace the CSV when CWA adds or
+      reclassifies stations.
+
+      This is the source for `station_type` in the staging models (see the
+      `station_type_label` macro). Stations not listed here are labelled
+      其他: 127 of the 370 that reported observations as of 2026-12.
+    config:
+      column_types:
+        station_id: string
+        codis_attribute: string
+    columns:
+      - name: station_id
+        description: CWA station ID.
+        tests: [not_null, unique]
+      - name: codis_attribute
+        description: >
+          CODiS `stationAttribute`: `cwb` (署屬有人站), `agr` (農業站),
+          `auto` (自動氣象站 and 自動雨量站 together; the staging models
+          split them by station code, C0 / C1).
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['cwb', 'agr', 'auto']

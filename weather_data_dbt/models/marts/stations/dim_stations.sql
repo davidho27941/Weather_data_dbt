@@ -16,6 +16,10 @@
 
 with unioned as (
     select * from {{ ref('int_stations__unioned') }}
+),
+
+capabilities as (
+    select * from {{ ref('int_station_capabilities') }}
 )
 
 select
@@ -37,5 +41,11 @@ select
     station_longitude,
     station_latitude,
     start_at,
-    end_at
+    end_at,
+    -- Which measurements this dataset has for the station. False for
+    -- stations with no observations at all. See int_station_capabilities.
+    coalesce(c.has_pressure_sensor, false) as has_pressure_sensor,
+    coalesce(c.has_sunshine_sensor, false) as has_sunshine_sensor,
+    coalesce(c.has_uv_sensor, false)       as has_uv_sensor
 from unioned
+left join capabilities c using (station_id)
