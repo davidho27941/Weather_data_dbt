@@ -16,6 +16,69 @@ models:
           arguments:
             combination_of_columns: [station_id, measure_at]
 
+  - name: int_measurements__daily_totals
+    description: |
+      Daily precipitation and sunshine totals from CWA's daily cumulative,
+      one row per (station_id, Asia/Taipei date) with at least one
+      observation. The source of `precipitation_sum` and
+      `sunshine_duration_sum` in the daily, weekly and monthly facts.
+
+      total = greatest(maximum cumulative within the day, value CWA reported
+      at 00:00 of the next day), using whichever exists when the other is
+      NULL. The 00:00 value is CWA's own end-of-day total and matches CODiS
+      (ADR-004, "Rollup totals"). When the late observations of a day and
+      the next 00:00 sample are all missing, the total is a lower bound.
+    columns:
+      - name: station_id
+        tests: [not_null]
+      - name: measure_date
+        description: Asia/Taipei calendar date.
+        tests: [not_null]
+      - name: precipitation_day_max
+        description: Maximum cleaned cumulative rainfall (mm) among the day's observations.
+      - name: precipitation_at_next_midnight
+        description: Sentinel-translated rainfall (mm) CWA reported at 00:00 of the next day. NULL when that sample is absent or a sentinel.
+      - name: precipitation_total
+        description: Daily rainfall total (mm).
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 2500
+                inclusive: true
+              config:
+                where: precipitation_total is not null
+                severity: warn
+      - name: sunshine_duration_day_max
+        description: Maximum cleaned cumulative sunshine (hours) among the day's observations.
+      - name: sunshine_duration_at_next_midnight
+        description: Sentinel-translated sunshine (hours) CWA reported at 00:00 of the next day.
+      - name: sunshine_duration_total
+        description: Daily sunshine total (hours).
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 14
+                inclusive: true
+              config:
+                where: sunshine_duration_total is not null
+                severity: warn
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, measure_date]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "precipitation_total >= precipitation_day_max"
+          config:
+            where: precipitation_day_max is not null
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "sunshine_duration_total >= sunshine_duration_day_max"
+          config:
+            where: sunshine_duration_day_max is not null
+
   - name: int_stations__unioned
     description: |
       Union of CWA weather stations, agricultural rain-fall stations and

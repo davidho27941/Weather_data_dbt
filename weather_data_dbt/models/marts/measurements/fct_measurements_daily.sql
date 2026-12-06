@@ -15,6 +15,10 @@
     Daily rollup. One row per (station_id, day). Day boundary is in
     Asia/Taipei (the bucketing timestamp lives in UTC but represents
     Taipei midnight).
+
+    precipitation_sum / sunshine_duration_sum are the day's totals from
+    int_measurements__daily_totals (CWA's daily cumulative), not the sum of
+    the 10-min window column. See that model and ADR-004 "Rollup totals".
 #}
 
 with measurements as (
@@ -34,9 +38,18 @@ bucketed as (
         -- TIMESTAMP_TRUNC with a timezone returns a TIMESTAMP at the local
         -- midnight (here Taipei). No outer wrapping needed.
         timestamp_trunc(measure_at, day, 'Asia/Taipei') as measure_at,
-        {{ measurement_aggregates('measurements') }}
+        {{ measurement_aggregates('measurements', include_window_totals=false) }}
     from measurements
     group by station_id, timestamp_trunc(measure_at, day, 'Asia/Taipei')
+),
+
+totals as (
+    select
+        station_id,
+        timestamp(measure_date, 'Asia/Taipei')  as measure_at,
+        precipitation_total                     as precipitation_sum,
+        sunshine_duration_total                 as sunshine_duration_sum
+    from {{ ref('int_measurements__daily_totals') }}
 ),
 
 stations as (
@@ -57,9 +70,10 @@ select
     b.air_pressure_avg, b.air_pressure_max, b.air_pressure_min, b.air_pressure_obs_count,
     b.relative_humidity_avg, b.relative_humidity_max, b.relative_humidity_min, b.relative_humidity_obs_count,
     b.wind_speed_avg, b.wind_speed_max, b.peak_gust_speed_max,
-    b.precipitation_sum, b.precipitation_max, b.precipitation_obs_count,
-    b.sunshine_duration_sum, b.sunshine_obs_count,
+    t.precipitation_sum, b.precipitation_max, b.precipitation_obs_count,
+    t.sunshine_duration_sum, b.sunshine_obs_count,
     b.uv_index_max,
     b.observation_count
 from bucketed b
+left join totals t using (station_id, measure_at)
 left join stations s using (station_id)

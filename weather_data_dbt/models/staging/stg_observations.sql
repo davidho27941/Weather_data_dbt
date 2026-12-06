@@ -195,12 +195,14 @@ translated as (
    sentinel translation (per ADR-001 / ADR-002): bronze + *_raw stay
    faithful to CWA, *_cleaned reflects our consumption model.
 
-   We deliberately accept that the daily cumulative ENDPOINT in our
-   dataset can differ from CWA's web-portal hourly CSV (CODiS) by ~1-2
-   hours/day for sunshine and ~1-2 mm/day for precipitation — that is
-   a known CWA-internal inconsistency between the O-A0003-001 API
-   (which we crawl) and CODiS post-processed hourly output (which we
-   do not). Documented in ADR-004's "Known caveats" section.
+   The value overridden here is CWA's own end-of-day total for the
+   previous day, and it agrees with CODiS daily values (ADR-004, "CODiS
+   reconciliation": rain 99.8% to 100.1% of CODiS, sunshine 99.3% to
+   99.7%). An earlier version of this comment said the API runs 1-2 h
+   or 1-2 mm per day above CODiS; that came from one station in one
+   month (467571, 2026-04) and does not hold in general. Because the
+   cleaned cumulative loses that value at 00:00, it is kept separately
+   as `*_previous_day_total` for the daily rollups.
 #}
 enforced_reset as (
     select * replace(
@@ -218,7 +220,22 @@ enforced_reset as (
             then 0.0
             else sunshine_duration_10min
         end as sunshine_duration_10min
-    )
+    ),
+        -- The value the override above discards. At Taipei 00:00 CWA still
+        -- reports the PREVIOUS Taipei day's total, which is CWA's own
+        -- end-of-day figure and includes the last ten minutes of that day.
+        -- Kept (NULL on every other row) so the daily, weekly and monthly
+        -- rollups can use it; see int_measurements__daily_totals.
+        case
+            when extract(hour from measure_at at time zone 'Asia/Taipei') = 0
+             and extract(minute from measure_at at time zone 'Asia/Taipei') = 0
+            then precipitation
+        end as precipitation_previous_day_total,
+        case
+            when extract(hour from measure_at at time zone 'Asia/Taipei') = 0
+             and extract(minute from measure_at at time zone 'Asia/Taipei') = 0
+            then sunshine_duration_10min
+        end as sunshine_duration_previous_day_total
     from translated
 ),
 
@@ -329,6 +346,9 @@ select
         -- no longer triggers this branch in normal operation.
         else null
     end as precipitation_10min_window,
+    -- Sentinel-translated value CWA reported at Taipei 00:00, i.e. the
+    -- previous Taipei day's total. NULL on all other rows.
+    precipitation_previous_day_total,
 
     -- ----- sunshine duration: same dual-column treatment -----------------
     sunshine_duration_10min_raw as sunshine_duration_daily_cumulative_raw,
@@ -343,6 +363,7 @@ select
         -- Monotonicity violation: same rationale as precipitation above.
         else null
     end as sunshine_duration_10min_window,
+    sunshine_duration_previous_day_total,
 
     -- ----- strings, geo, time, provenance --------------------------------
     weather_status_raw,

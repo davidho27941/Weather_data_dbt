@@ -117,6 +117,16 @@ models:
       - name: sunshine_duration_10min
         description: Sunshine duration in hours over the 10-min bucket (FLOAT64).
 
+      - name: precipitation_previous_day_total
+        description: |
+          Sentinel-translated rainfall (mm) CWA reported at Taipei 00:00,
+          which is the PREVIOUS Taipei day's total (CWA resets between 00:00
+          and 00:10). NULL on every other row. The cleaned cumulative on the
+          same row is forced to 0; this column keeps the value it replaced.
+          Used by int_measurements__daily_totals.
+      - name: sunshine_duration_previous_day_total
+        description: Same as precipitation_previous_day_total, for sunshine (hours).
+
       - name: uv_index_raw
         description: Raw UV index (STRING). Sentinels 'X' / '-99'. Only manned stations.
       - name: uv_index

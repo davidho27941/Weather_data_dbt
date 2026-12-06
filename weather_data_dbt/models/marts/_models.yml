@@ -64,8 +64,14 @@ models:
 
       ML pipelines wanting per-bucket precipitation should read the
       `*_10min_window` column. Governance / debug that needs the daily
-      running total reads `*_daily_cumulative`. The rollup facts
-      (hourly/daily/weekly/monthly) SUM the window column.
+      running total reads `*_daily_cumulative`.
+
+      Do NOT sum the window column to get a daily total: it is NULL after
+      any missing or sentinel observation, so the sum understates (by a few
+      percent on complete days, by most of the day's rain when a wet day
+      has missed crawls). For a daily total use fct_measurements_daily, or
+      the day's last / maximum `*_daily_cumulative`. Only the hourly rollup
+      still sums the window column.
 
       `has_*_sensor` flags distinguish "field not measured at this station"
       (NULL because the station does not have that sensor) from
@@ -262,10 +268,9 @@ models:
           enforced** (per ADR-004): at Taipei 00:00 sharp this column is
           overridden to 0.0 even though the raw column may still carry
           CWA's previous-day leftover. Only manned (署屬有人站) stations populate
-          this. Daily endpoint may differ from CWA's web-portal CSV (CODiS)
-          by ~1-2 hours due to a known CWA-internal inconsistency between
-          the O-A0003-001 API and the CODiS post-processed hourly output;
-          we crawl O-A0003-001 and treat that as the contract.
+          this. CWA's end-of-day total (the raw value at the next 00:00)
+          agrees with CODiS daily values: 99.3% to 99.7% of CODiS over the
+          months reconciled (ADR-004, "CODiS reconciliation").
         # Warn-tier ceiling at 14h: solstice physical max in Taiwan ~14h.
         # Catches scale-of-10 / sign-error bugs while comfortably covering
         # any plausible real cumulative-daily value.
@@ -354,6 +359,22 @@ models:
                 min_value: 1
                 max_value: 6
                 inclusive: true
+      - name: precipitation_sum
+        description: |
+          Rainfall (mm) in the hour: SUM of `precipitation_10min_window`.
+          UNDERSTATES when observations are missing, because a window value
+          is NULL after any missing or sentinel observation. For daily or
+          coarser totals use the daily, weekly or monthly fact.
+      - name: precipitation_max
+        description: Largest 10-min rainfall (mm) in the bucket, from `precipitation_10min_window`.
+      - name: precipitation_obs_count
+        description: Number of non-NULL `precipitation_10min_window` values in the bucket. Describes the window column, not `precipitation_sum`.
+      - name: sunshine_duration_sum
+        description: |
+          Sunshine (hours) in the hour: SUM of `sunshine_duration_10min_window`.
+          Same understatement as `precipitation_sum`.
+      - name: sunshine_obs_count
+        description: Number of non-NULL `sunshine_duration_10min_window` values in the bucket. Describes the window column, not `sunshine_duration_sum`.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -388,6 +409,24 @@ models:
                 min_value: 1
                 max_value: 144
                 inclusive: true
+      - name: precipitation_sum
+        description: |
+          Rainfall (mm) for the Taipei day, from CWA's daily cumulative
+          (int_measurements__daily_totals): the greater of the day's maximum
+          cumulative and the value CWA reported at 00:00 of the next day. NOT
+          the sum of the 10-min window column. Agrees with CODiS daily values;
+          a lower bound when the day's late observations and the next 00:00
+          sample are all missing (check `observation_count`). ADR-004.
+      - name: precipitation_max
+        description: Largest 10-min rainfall (mm) in the bucket, from `precipitation_10min_window`.
+      - name: precipitation_obs_count
+        description: Number of non-NULL `precipitation_10min_window` values in the bucket. Describes the window column, not `precipitation_sum`.
+      - name: sunshine_duration_sum
+        description: |
+          Sunshine (hours) for the Taipei day, derived the same way as
+          `precipitation_sum`.
+      - name: sunshine_obs_count
+        description: Number of non-NULL `sunshine_duration_10min_window` values in the bucket. Describes the window column, not `sunshine_duration_sum`.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -415,6 +454,22 @@ models:
                 severity: warn
       - name: measure_at
         tests: [not_null]
+      - name: precipitation_sum
+        description: |
+          Rainfall (mm) for the week: SUM of the daily totals (see
+          fct_measurements_daily.precipitation_sum) of the days in the week.
+          Days with no observations contribute nothing, so a week with missing
+          days understates. ADR-004.
+      - name: precipitation_max
+        description: Largest 10-min rainfall (mm) in the bucket, from `precipitation_10min_window`.
+      - name: precipitation_obs_count
+        description: Number of non-NULL `precipitation_10min_window` values in the bucket. Describes the window column, not `precipitation_sum`.
+      - name: sunshine_duration_sum
+        description: |
+          Sunshine (hours) for the week: SUM of the daily totals, as for
+          `precipitation_sum`.
+      - name: sunshine_obs_count
+        description: Number of non-NULL `sunshine_duration_10min_window` values in the bucket. Describes the window column, not `sunshine_duration_sum`.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -442,6 +497,22 @@ models:
                 severity: warn
       - name: measure_at
         tests: [not_null]
+      - name: precipitation_sum
+        description: |
+          Rainfall (mm) for the month: SUM of the daily totals (see
+          fct_measurements_daily.precipitation_sum) of the days in the month.
+          Days with no observations contribute nothing, so a month with missing
+          days understates. ADR-004.
+      - name: precipitation_max
+        description: Largest 10-min rainfall (mm) in the bucket, from `precipitation_10min_window`.
+      - name: precipitation_obs_count
+        description: Number of non-NULL `precipitation_10min_window` values in the bucket. Describes the window column, not `precipitation_sum`.
+      - name: sunshine_duration_sum
+        description: |
+          Sunshine (hours) for the month: SUM of the daily totals, as for
+          `precipitation_sum`.
+      - name: sunshine_obs_count
+        description: Number of non-NULL `sunshine_duration_10min_window` values in the bucket. Describes the window column, not `sunshine_duration_sum`.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
