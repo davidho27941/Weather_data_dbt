@@ -89,10 +89,11 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - 目的：`gs://side-project-weather-data` 是原始資料唯一副本、沒有版本控管；每月把小檔打包成一個 Parquet 存到另一個地區的備份 bucket。
 - [x] 2026-12-06：封存 Job（`infra/archive/`）、還原工具、Terraform（備份 bucket、服務帳號、Job、排程、告警涵蓋）、CI/CD、runbook §8
 - [x] 2026-12-06：以真實的 2026-11 整月做本機 dry run：4,309 個檔、1.94 GiB → 29.8 MiB（67 倍），記憶體峰值 340 MB；BigQuery 可載入並解析 payload；還原 2026-11-19 的 142 個檔與原檔逐位元組相同
-- [ ] `terraform apply`（新增 9、修改 3；bucket 名稱與地區之後不能改；2026-12-06 決定放 `ASIA-EAST1`、`STANDARD`，讓 BigQuery 可直接讀）
-- [ ] 在 Cloud Run 上跑第一個月份並做一次完整還原比對
+- [x] 2026-12-06：PR #21 合併、`terraform apply`（新增 9、修改 3、刪除 0）。備份 bucket `gs://side-project-weather-data-backup` 在 `ASIA-EAST1`、`STANDARD`、版本控管開啟
+- [x] 2026-12-06：在 Cloud Run 上封存 2026-11（65 秒，4,309 個檔 → 29.9 MiB）。從備份 bucket 下載後整月還原，4,309 個檔的大小與 CRC32C 全部與來源相同；同月重跑回報「already archived」且未寫入任何物件
 - [ ] 回補 2025-06 → 2026-10（2026-07、08、09 沒有資料，用 `ALLOW_EMPTY=true`）；取回與讀取費用約 2.2 美元
-- [ ] 以 hive 分區外部表從 BigQuery 讀備份 bucket（尚未測試）
+- [x] 2026-12-06：BigQuery 以 hive 分區外部表讀備份 bucket 成功（`year`、`month` 自動成為欄位，4,309 列、payload 可解析）
+- [ ] 尚未驗證：讀取 Coldline／Archive 等級的來源檔（回補時會遇到）
 - 未決：是否包含 `weather_station/`、`rain_fall/`；封存後小檔是否設期限刪除
 
 ## P2 — 爬蟲健壯性
