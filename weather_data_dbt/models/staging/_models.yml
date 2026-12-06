@@ -201,3 +201,22 @@ models:
         tests:
           - not_null
           - unique
+
+  - name: stg_observation_stations
+    description: |
+      Station metadata as carried by the observation files themselves.
+      One row per station_id. Source: `weather_raw.observation_stations`
+      bronze. Covers stations that the two station-list sources miss.
+    columns:
+      - name: station_id
+        tests:
+          - not_null
+          - unique
+      - name: station_latitude
+        description: WGS84 latitude (decimal degrees).
+        tests:
+          - not_null
+      - name: station_longitude
+        description: WGS84 longitude (decimal degrees).
+        tests:
+          - not_null

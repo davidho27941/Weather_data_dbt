@@ -81,3 +81,18 @@ sources:
           freshness: null
         columns:
           - name: station_id
+
+      - name: observation_stations
+        description: |
+          Station metadata carried by the observation files (GeoInfo): name,
+          county, town, altitude and WGS84 coordinates. One row per
+          station_id, attributes from the latest observation loaded. Upserted
+          by the daily bronze load (infra/bq/daily_load.sql).
+        config:
+          # Updated by the same job as `observations`, whose freshness is
+          # already monitored; a second check would only duplicate alerts.
+          freshness: null
+        columns:
+          - name: station_id
+          - name: last_observed_at
+            description: Latest observation time seen for the station (UTC).
