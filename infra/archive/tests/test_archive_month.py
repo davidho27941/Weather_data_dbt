@@ -41,6 +41,14 @@ class FakeBlob:
     def time_created(self):
         return datetime(2026, 11, 1, tzinfo=timezone.utc)
 
+    @property
+    def content_type(self):
+        return "application/json"
+
+    @property
+    def metadata(self):
+        return self._stored().get("metadata")
+
     def download_as_bytes(self):
         stored = self._stored()
         if self._generation is not None and self._generation != stored["generation"]:
@@ -70,9 +78,9 @@ class FakeBucket:
     def __init__(self):
         self.objects, self.downloads, self._gen = {}, 0, 0
 
-    def put(self, name, data):
+    def put(self, name, data, metadata=None):
         self._gen += 1
-        self.objects[name] = {"data": data, "generation": self._gen}
+        self.objects[name] = {"data": data, "generation": self._gen, "metadata": metadata}
 
     def blob(self, name, generation=None):
         return FakeBlob(self, name, generation)
@@ -94,7 +102,11 @@ def source():
     for day in ("2026-11-01", "2026-11-02", "2026-11-30"):
         for tick in ("00_00", "00_10", "00_20"):
             bucket.put(f"{PREFIX}/{day}/{tick}.json", payload(day, tick))
-    bucket.put(f"{PREFIX}/2026-11-02/00_10.rev-1a2b3c4d.json", payload("2026-11-02", "rev"))
+    bucket.put(
+        f"{PREFIX}/2026-11-02/00_10.rev-1a2b3c4d.json",
+        payload("2026-11-02", "rev"),
+        metadata={"records_sha256": "1a2b3c4d"},
+    )
     bucket.put(f"{PREFIX}/2026-11-02/", b"")  # folder placeholder
     bucket.put(f"{PREFIX}/2026-10-31/23_50.json", payload("2026-10-31", "23_50"))
     bucket.put(f"{PREFIX}/2026-12-01/00_00.json", payload("2026-12-01", "00_00"))
@@ -132,6 +144,20 @@ def test_archives_only_the_month_with_payloads_unchanged(source):
     assert f"{PREFIX}/2026-11-02/00_10.rev-1a2b3c4d.json" in names
     for name, data in zip(names, table["payload"].to_pylist()):
         assert data == source.objects[name]["data"]
+
+
+def test_object_metadata_and_content_type_are_archived(source):
+    backup = FakeBucket()
+    run(source, backup)
+    rows = {r["object_name"]: r for r in read_archive(backup).drop_columns(["payload"]).to_pylist()}
+
+    revised = rows[f"{PREFIX}/2026-11-02/00_10.rev-1a2b3c4d.json"]
+    assert json.loads(revised["metadata"]) == {"records_sha256": "1a2b3c4d"}
+    assert revised["content_type"] == "application/json"
+    assert rows[f"{PREFIX}/2026-11-01/00_00.json"]["metadata"] == "{}"
+
+    manifest = json.loads(backup.objects[am.manifest_name(PREFIX, "2026-11")]["data"])
+    assert {o["name"]: o["metadata"] for o in manifest["objects"]}[revised["object_name"]] == revised["metadata"]
 
 
 def test_days_are_split_into_bounded_row_groups(source, monkeypatch):

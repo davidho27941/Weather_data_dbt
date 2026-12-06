@@ -21,6 +21,8 @@ The archive has one row per source object:
 | `size` | INT64 | payload size in bytes |
 | `crc32c` | STRING | CRC32C of the payload, as GCS reports it |
 | `time_created` | TIMESTAMP | when the crawler stored the object |
+| `content_type` | STRING | the object's content type |
+| `metadata` | STRING | custom object metadata as JSON (e.g. the crawler's `records_sha256`); `{}` if none |
 | `payload` | BYTES | the object, byte for byte |
 
 `payload` is BYTES rather than STRING so the archive holds exactly what was
@@ -99,6 +101,16 @@ anything more than a spot check, run the job on Cloud Run.
 | Archive | 29.8 MiB (67x) |
 | Peak memory | 340 MB |
 | Run time from a laptop | 6 min (network bound) |
+
+## What a restore does not bring back
+
+`restore_month.py` writes the payloads as files. Object metadata (content
+type, the crawler's `records_sha256`) is in the archive's `content_type` and
+`metadata` columns but is not re-applied automatically; set it when copying
+back if it matters. The crawler's duplicate check reads `records_sha256`, so
+a restored object without it is treated as "different content" and the next
+fetch of the same observation would store a `.rev-` copy. That only matters
+for the observation currently being served by CWA.
 
 ## Tests
 

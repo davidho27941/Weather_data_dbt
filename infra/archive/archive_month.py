@@ -58,6 +58,10 @@ SCHEMA = pa.schema(
         ("size", pa.int64()),
         ("crc32c", pa.string()),
         ("time_created", pa.timestamp("us", tz="UTC")),
+        ("content_type", pa.string()),
+        # Custom object metadata as a JSON object (e.g. the crawler's
+        # `records_sha256`); "{}" when the object has none.
+        ("metadata", pa.string()),
         ("payload", pa.binary()),
     ]
 )
@@ -78,6 +82,8 @@ class SourceObject:
     size: int
     crc32c: str
     time_created: str  # ISO 8601, UTC
+    content_type: str = ""
+    metadata: str = "{}"  # custom object metadata, JSON
 
     @property
     def identity(self) -> tuple:
@@ -140,6 +146,8 @@ def list_source(bucket, prefix: str, month: str) -> list[SourceObject]:
                 size=int(blob.size),
                 crc32c=blob.crc32c,
                 time_created=blob.time_created.astimezone(timezone.utc).isoformat(),
+                content_type=blob.content_type or "",
+                metadata=json.dumps(blob.metadata or {}, sort_keys=True, ensure_ascii=False),
             )
         )
     return sorted(objects, key=lambda o: o.name)
@@ -178,6 +186,8 @@ def write_archive(bucket, objects: list[SourceObject], prefix: str, path: str) -
                         "size": [o.size for o in chunk],
                         "crc32c": [o.crc32c for o in chunk],
                         "time_created": [datetime.fromisoformat(o.time_created) for o in chunk],
+                        "content_type": [o.content_type for o in chunk],
+                        "metadata": [o.metadata for o in chunk],
                         "payload": payloads,
                     },
                     schema=SCHEMA,
