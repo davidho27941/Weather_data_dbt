@@ -36,14 +36,6 @@ models:
               arguments:
                 values: ['署屬有人站', '自動氣象站', '自動雨量站', '農業站', '其他']
 
-      # ----- capability flags -----
-      - name: has_pressure_sensor
-        description: True if the station_id starts with '46' (CWA manned station). Not derived from data and not from the CODiS category.
-      - name: has_sunshine_sensor
-        description: True if the station_id starts with '46' (CWA manned station).
-      - name: has_uv_sensor
-        description: True if the station_id starts with '46' (CWA manned station).
-
       # ----- numeric measurements (raw + cleaned) -----
       - name: air_temperature_raw
         description: |
