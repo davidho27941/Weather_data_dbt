@@ -101,6 +101,7 @@ select
     m.precipitation_daily_cumulative_raw,
     m.precipitation_daily_cumulative,
     m.precipitation_10min_window,
+    m.precipitation_status,
     m.sunshine_duration_daily_cumulative_raw,
     m.sunshine_duration_daily_cumulative,
     m.sunshine_duration_10min_window,

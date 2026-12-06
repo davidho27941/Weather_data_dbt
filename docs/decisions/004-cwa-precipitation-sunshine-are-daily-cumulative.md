@@ -326,6 +326,102 @@ until that table is fully refreshed, and the daily fact only rewrites the
 last 10 days. Deploying this change needs one `dbt build --full-refresh`.
 The singular test `previous_day_total_populated` fails until that is done.
 
+## Amendment (2026-12-06, second): lineage of the daily totals, and the -990 code
+
+The daily totals above are only as good as the end of the day we captured,
+and nothing in the facts said so. Added, per measure because rain and
+sunshine have their own sentinels and gaps:
+
+| Table | Columns |
+|---|---|
+| `fct_measurements_daily` | `measure_date` (DATE); for each of precipitation and sunshine_duration: `*_total_basis` (`api_end_of_day` / `api_day_max`), `*_last_valid_at`, `*_total_is_lower_bound` |
+| `fct_measurements_weekly`, `_monthly` | `days_observed`, `precipitation_days_lower_bound`, `sunshine_days_lower_bound` |
+| `fct_measurements_10min` | `precipitation_status` |
+
+A total is flagged as a lower bound when it came from the day maximum, the
+measure was not observed at 00:00 of the next day, and its last observation
+is before 23:50 Asia/Taipei. The numbers themselves are not changed or
+blanked: a lower bound is still information.
+
+The basis values carry an `api_` prefix on purpose. These columns describe
+the total derived from O-A0003-001 only. If daily values from another source
+(CODiS) are added later, they go in columns of their own, joined in
+`int_measurements__daily_totals` on station and Taipei date, with their own
+basis value; nothing here is overwritten. The flagged rows are the ones such
+a source is most needed for.
+
+Full table, 204,181 station-days, rain (dev build of 2026-12-06; it
+includes 355 flagged rows for the current day, which change once the next
+day's 00:00 sample is loaded):
+
+| Basis | Lower bound | Station-days |
+|---|---|---|
+| `api_end_of_day` | no | 180,817 |
+| `api_day_max` | no | 13,379 |
+| `api_day_max` | yes | 3,417 |
+| no total | | 6,568 |
+
+Of the 3,417 flagged rows, 2,079 fall on seven dates when every station
+lost the end of the day (2024-10-10, 2025-03-25, 2025-05-30, 2025-06-11,
+2026-03-06, 2026-06-01, and the current day). In 2,094 the station stopped
+reporting before 23:50; in 1,323 the station kept reporting but the rain
+reading was a missing code. 884 have a non-zero total.
+
+Checked against CODiS daily rain for the 31 manned stations (7 months):
+
+| | Station-days | Total as share of CODiS | Within 0.5 mm |
+|---|---|---|---|
+| `api_end_of_day` | 4,904 | 100.0% | 99.7% |
+| `api_day_max`, not flagged | 400 | 98.7% | 99.8% |
+| Flagged lower bound | 39 | 55.4% | 79.5% |
+
+Limits of the flag: it is only checked against CODiS for manned stations.
+Seven unflagged `api_end_of_day` days are still more than 0.5 mm short of
+CODiS (largest 24.5 mm, `466881` on 2025-09-04). A day whose 00:00 value had
+already been reset and whose late observations are missing is not flagged
+(3 station-days).
+
+### -990 in the precipitation field
+
+`Now.Precipitation` carries `-990` / `-990.0` on 336,045 rows, all but 132
+of them at the 31 manned stations (11.6% of their rows). It is a literal
+value in the API payload. The CWA data standard (V1.05, 2025-07-17) lists
+only `X`, `T`, `-99` and `-98` for this field; `-990` is not in it, and the
+documented trace code `T` does not occur once in this dataset.
+
+Observed behaviour (full table): the row before a `-990` is never a
+positive value; it is `0`, `-990`, or a missing code (468 cases). The row after is `-990`, a small
+positive value (2,537 of 3,026 are 0.5 mm or less), rarely `0`. No day has
+a positive value followed later by `-990`, and no day with a non-zero total
+has `-990` at the next 00:00. Against CODiS daily values for
+the manned stations, days with `-990` and no measured rain are recorded as
+trace on 834, as 0 on 465 and as a positive amount on 26 (36.1 mm in all,
+mostly days with missed observations). So it behaves like "no measurable
+rain so far today", close to but not the same as CODiS's trace flag.
+
+Decision: the meaning is inferred, not documented, so the cleaned value
+stays NULL (ADR-002: cleaned columns apply documented rules) and the code is
+not labelled "trace". `precipitation_status` records what kind of value was
+sent (`measured`, `code_990`, `trace`, `no_rain_6h`, `missing`,
+`malfunction`, `unknown`), named after the code. The lower-bound flag goes
+by status, so a station reporting `-990` until midnight counts as observed;
+without that, about 3,000 manned station-days with a correct total would be
+flagged. The totals never use `-990` as a number, and a day consisting only
+of `-990` and missing readings has no total.
+
+Costs accepted: 3,026 rain-onset windows stay NULL (a small low bias in the
+hourly sums), and consumers who want 0 for these rows must apply it
+themselves from the status. If CWA documents the code, map it in
+`cwa_string_to_float`, record it here, and re-issue any shared extract as a
+new version.
+
+Operational note: `int_measurements__cleaned`, `fct_measurements_10min` and
+`fct_measurements_daily` are incremental, so this again needs one
+`dbt build --full-refresh`. Until then the test
+`precipitation_status_populated` fails and `dbt build` skips everything
+downstream of `int_measurements__cleaned`, the 10-minute fact included
+(exercised in dev: 1 error, 77 skipped).
+
 ## References
 
 - Reconciliation evidence: BigQuery query result for station `72S590` on 2025-09-24 (captured in PR description) vs. CWA web-portal hourly CSV (`72S590-2025-09-24.csv`)

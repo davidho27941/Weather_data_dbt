@@ -48,7 +48,13 @@ totals as (
         station_id,
         timestamp(measure_date, 'Asia/Taipei')  as measure_at,
         precipitation_total                     as precipitation_sum,
-        sunshine_duration_total                 as sunshine_duration_sum
+        precipitation_total_basis,
+        precipitation_last_valid_at,
+        precipitation_total_is_lower_bound,
+        sunshine_duration_total                 as sunshine_duration_sum,
+        sunshine_duration_total_basis,
+        sunshine_duration_last_valid_at,
+        sunshine_duration_total_is_lower_bound
     from {{ ref('int_measurements__daily_totals') }}
 ),
 
@@ -59,6 +65,9 @@ stations as (
 select
     b.station_id,
     b.measure_at,
+    -- The same day as a DATE. measure_at is Taipei midnight stored in UTC, so
+    -- it prints as 16:00 of the previous day; use this for date logic.
+    date(b.measure_at, 'Asia/Taipei') as measure_date,
     s.station_name,
     s.station_type,
     s.county_name,
@@ -71,7 +80,9 @@ select
     b.relative_humidity_avg, b.relative_humidity_max, b.relative_humidity_min, b.relative_humidity_obs_count,
     b.wind_speed_avg, b.wind_speed_max, b.peak_gust_speed_max,
     t.precipitation_sum, b.precipitation_max, b.precipitation_obs_count,
+    t.precipitation_total_basis, t.precipitation_last_valid_at, t.precipitation_total_is_lower_bound,
     t.sunshine_duration_sum, b.sunshine_obs_count,
+    t.sunshine_duration_total_basis, t.sunshine_duration_last_valid_at, t.sunshine_duration_total_is_lower_bound,
     b.uv_index_max,
     b.observation_count
 from bucketed b
