@@ -75,7 +75,14 @@ The daily load has two parts, both run by [`daily_load.sh`](daily_load.sh):
    `observations_daily_staging`, with the explicit schema in
    [`schemas/observations.json`](schemas/observations.json) (the same one
    the bulk load uses).
-2. [`daily_load.sql`](daily_load.sql): `MERGE` into bronze → `DROP TABLE`.
+2. [`daily_load.sql`](daily_load.sql): `MERGE` into bronze → upsert
+   `observation_stations` → `DROP TABLE`.
+
+`observation_stations` holds the station metadata that every observation
+file repeats (name, county, town, altitude, WGS84 coordinates): one row per
+station, taken from the latest observation loaded. It exists because the
+station-list endpoints do not cover every station that reports
+observations. The script creates the table if it is missing.
 
 The load must not use schema autodetect. CWA sends every value as a JSON
 string and autodetect converts the numeric-looking ones: county and town
