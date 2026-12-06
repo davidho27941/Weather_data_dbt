@@ -18,6 +18,8 @@ FROM gcr.io/google.com/cloudsdktool/cloud-sdk:slim
 WORKDIR /workspace
 
 COPY daily_load.sql daily_load.sh ./
+# Explicit load schema: daily_load.sh refuses to run without it.
+COPY schemas/observations.json ./schemas/observations.json
 RUN chmod +x daily_load.sh
 
 # Defaults consumed by daily_load.sh; both can be overridden per-environment

@@ -1,19 +1,25 @@
 -- ============================================================================
 -- Daily ongoing bronze load for weather observations.
 --
--- Loads one day of crawler JSON from GCS into a transient daily staging table,
--- then MERGEs into the partitioned bronze observations table, then drops the
--- daily staging table. Idempotent on (station_id, measure_at).
+-- MERGEs one day of crawler JSON, already loaded into the transient table
+-- `observations_daily_staging`, into the partitioned bronze observations
+-- table, then drops the staging table. Idempotent on (station_id, measure_at).
+--
+-- The staging table is loaded by daily_load.sh with `bq load` and the
+-- explicit schema in schemas/observations.json. Do NOT load it with schema
+-- autodetect: CWA sends every value as a JSON string, and autodetect turns
+-- the numeric-looking ones into numbers. That dropped the leading zero of
+-- county/town codes ("09007" -> 9007) and rewrote measurement strings
+-- ("2.0" -> "2") for everything loaded between 2026-05-09 and the fix.
 --
 -- Parameter:
 --   @target_date  STRING  YYYY-MM-DD. If empty/null, defaults to yesterday
 --                         in Asia/Taipei.
 --
 -- Invocation:
---   1. Ad-hoc via bq CLI (see daily_load.sh wrapper):
---      bq query --use_legacy_sql=false --max_rows=0 \
---        --parameter='target_date:STRING:' \
---        < daily_load.sql
+--   1. Ad-hoc: run the daily_load.sh wrapper, which loads the staging
+--      table and then runs this script. Running this file on its own only
+--      works if the staging table already exists.
 --
 --   2. Production: Cloud Run Job `bronze-daily-load`, scheduled by Cloud
 --      Scheduler at cron `0 2 * * *` Asia/Taipei. The container image
@@ -21,14 +27,14 @@
 --      and runs as the `bronze-loader@…` service account. See
 --      [infra/bq/README.md] for deployment + IAM steps.
 --
--- Bucket / project / dataset are hard-coded here because BQ scripting does
--- not support `${VAR}` shell-style interpolation. Edit the constants at the
--- top of the script if your environment differs.
+-- Project / dataset are hard-coded here because BQ scripting does not
+-- support `${VAR}` shell-style interpolation. Edit the constants at the top
+-- of the script if your environment differs (and the matching defaults in
+-- daily_load.sh).
 -- ============================================================================
 
 DECLARE project_id STRING DEFAULT 'side-project-staging';
 DECLARE dataset    STRING DEFAULT 'weather_raw';
-DECLARE bucket     STRING DEFAULT 'side-project-weather-data';
 
 DECLARE target_date STRING;
 SET target_date = IFNULL(
@@ -36,19 +42,12 @@ SET target_date = IFNULL(
   FORMAT_DATE('%Y-%m-%d', DATE_SUB(CURRENT_DATE('Asia/Taipei'), INTERVAL 1 DAY))
 );
 
--- ----------------------------------------------------------------------------
--- 1. Load the day's GCS files into a transient staging table.
--- ----------------------------------------------------------------------------
-EXECUTE IMMEDIATE FORMAT("""
-  LOAD DATA OVERWRITE `%s.%s.observations_daily_staging`
-  FROM FILES (
-    format = 'JSON',
-    uris   = ['gs://%s/weather_data/%s/*.json']
-  );
-""", project_id, dataset, bucket, target_date);
+-- @target_date is kept for the log line and for callers that pass it; the
+-- day being merged is whatever daily_load.sh loaded into the staging table.
+SELECT FORMAT('Merging staging table for %s', target_date) AS step;
 
 -- ----------------------------------------------------------------------------
--- 2. MERGE flattened observations into the bronze table.
+-- 1. MERGE flattened observations into the bronze table.
 --    Idempotent on (station_id, measure_at). Late-arriving snapshots from
 --    re-runs of the same day collapse into a single row.
 --
@@ -70,10 +69,10 @@ EXECUTE IMMEDIATE FORMAT("""
 
         -- Measurement fields are STRING in the bronze observations target
         -- (per infra/bq/schemas/observations.json — preserves CWA sentinels
-        -- 'X' / 'T' / '-99' / '-98' / '990'). The daily staging is loaded
-        -- with autodetect, so its types depend on whichever values appeared
-        -- that day. CAST AS STRING normalizes to match the target columns,
-        -- so MERGE INSERT does not type-mismatch.
+        -- 'X' / 'T' / '-99' / '-98' / '990'). The staging table is loaded
+        -- with that same schema, so these are already STRING and hold CWA's
+        -- literal text; the CASTs are no-ops kept as a guard against the
+        -- staging table ever being loaded another way.
         CAST(station.WeatherElement.AirTemperature                      AS STRING) AS air_temperature,
         CAST(station.WeatherElement.AirPressure                         AS STRING) AS air_pressure,
         CAST(station.WeatherElement.RelativeHumidity                    AS STRING) AS relative_humidity,
@@ -94,8 +93,8 @@ EXECUTE IMMEDIATE FORMAT("""
         CAST(station.GeoInfo.TownCode                              AS STRING) AS town_code,
         station.GeoInfo.StationAltitude                            AS station_altitude,
 
-        -- ObsTime.DateTime in source is ISO-8601 with offset; BQ autodetect
-        -- promotes it to TIMESTAMP. Use directly.
+        -- ObsTime.DateTime in source is ISO-8601 with offset; the schema
+        -- declares it TIMESTAMP. Use directly.
         station.ObsTime.DateTime                                   AS measure_at,
         DATE(station.ObsTime.DateTime, 'Asia/Taipei')              AS measure_date,
         PARSE_TIMESTAMP('%%Y-%%m-%%d_%%H_%%M', ingested_at)        AS ingest_at,
@@ -146,7 +145,7 @@ EXECUTE IMMEDIATE FORMAT("""
 """, project_id, dataset, project_id, dataset);
 
 -- ----------------------------------------------------------------------------
--- 3. Drop the daily staging table — it is a build artifact, not data.
+-- 2. Drop the daily staging table — it is a build artifact, not data.
 -- ----------------------------------------------------------------------------
 EXECUTE IMMEDIATE FORMAT("""
   DROP TABLE IF EXISTS `%s.%s.observations_daily_staging`;
