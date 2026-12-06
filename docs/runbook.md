@@ -481,6 +481,58 @@ original time is in the archive's `time_created` column and in the manifest.
 
 After restoring, reload the affected days into bronze (§2).
 
+## §9 — Known data gap: 2026-06-01 → 2026-10-15
+
+Not an incident to respond to: a permanent hole in the data that every
+consumer of the marts has to know about.
+
+**Range.** No observation exists between 2026-06-01 03:03 UTC and
+2026-10-15 15:53 UTC (about four and a half months). The raw bucket has
+no files for 2026-07, 08 and 09 at all.
+
+**Cause.** CWA started rejecting URIs that are not strictly well formed.
+The crawler built its request URL with a double slash, so every call
+returned HTTP 400 and nothing was stored. No alert existed for the
+crawler at the time, so the outage ran until it was noticed and fixed on
+2026-10-15. The API only serves the latest observation, so the missing
+10-minute data cannot be fetched again. The two crawler alerts in
+`terraform/crawler_alerts.tf` were added because of this.
+
+**What the marts look like (checked 2026-12-06).**
+
+- Inside the gap there are no rows at all in `fct_measurements_10min`,
+  `_hourly` or `_daily`. Nothing is fabricated: no all-NULL days.
+- The buckets that straddle an edge of the gap do have rows, and apart
+  from `observation_count` they look like normal rows:
+
+  | Grain | Bucket (Asia/Taipei) | `observation_count` per station | A full bucket has |
+  |---|---|---|---|
+  | daily | 2026-06-01 | 65 | 144 |
+  | daily | 2026-10-15 | 1 | 144 |
+  | weekly | week of 2026-06-01 | 65 | 1,008 |
+  | weekly | week of 2026-10-12 | 425 | 1,008 |
+  | monthly | 2026-06 | 65 | 4,320 |
+  | monthly | 2026-10 | 2,054 | 4,464 |
+
+  The monthly row for 2026-06 reports an average `precipitation_sum` of
+  0.1 mm per station. It is eleven hours of data, not a dry month.
+  Always filter or weight rollup rows by `observation_count`.
+- There are no monthly rows for 2026-07, 08, 09 and no weekly rows
+  between the two edge weeks.
+
+**Can it be backfilled?** Only partly, and not at 10-minute grain.
+CODiS (<https://codis.cwa.gov.tw/>) serves hourly and daily values for
+the gap period. Checked on 2026-08-15: hourly data is there for the
+manned stations (`46…`) and for the stations CODiS files under
+"agricultural" (`C2…`, `72…`); one `CA…` station returned nothing under
+the two station categories tried.
+CODiS daily totals agree with this dataset where both exist (see
+ADR-004, "CODiS reconciliation"), so a backfill of the hourly and coarser
+rollups is technically sound. Whether to do it is an open decision
+(backlog item 6).
+
+---
+
 ## Reference commands
 
 Quick command index (copy-paste-able):

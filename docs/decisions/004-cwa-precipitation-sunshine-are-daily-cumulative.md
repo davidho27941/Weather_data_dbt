@@ -87,6 +87,94 @@ This is a CWA-internal inconsistency we cannot resolve from outside. We pin O-A0
 - The marts column descriptions in [`_models.yml`](../../weather_data_dbt/models/marts/_models.yml) link back here
 - Any future open-data release MUST surface this caveat in the data card / README so consumers comparing this dataset against CODiS CSVs are not confused
 
+### CODiS reconciliation (2026-12-06): the caveat above does not generalise
+
+The caveat above rests on one station-day. A wider comparison shows it is
+an exception, not the rule: **the API's daily totals agree with CODiS.**
+
+Method: all 31 manned stations that CODiS serves, five months
+(2025-09, 2025-11, 2026-01, 2026-04, 2026-11; 4,681 station-days), CODiS
+monthly report (one value per station per day) against three numbers
+from `fct_measurements_10min` for the same Asia/Taipei day:
+
+- **API end of day**: the raw cumulative carried by the next day's 00:00
+  sample, i.e. CWA's own total for the day;
+- **model cumulative**: `max(*_daily_cumulative)` within the day (the
+  00:00 sample is forced to 0, so the last ten minutes are not counted);
+- **rollup**: the sum of `*_10min_window`, which is what the daily,
+  weekly and monthly facts report.
+
+Totals as a share of the CODiS total. Each row uses only station-days
+where all three numbers and the CODiS value exist, so the columns are
+comparable:
+
+| Month | Observation times per day | Rain: station-days | Rain: API end of day | Rain: model cumulative | Rain: rollup | Sunshine: station-days | Sunshine: API end of day | Sunshine: model cumulative | Sunshine: rollup |
+|---|---|---|---|---|---|---|---|---|---|
+| 2025-09 | 143.2 | 804 | 99.8% | 99.3% | 96.7% | 913 | 99.3% | 99.3% | 98.2% |
+| 2025-11 | 143.7 | 766 | 100.0% | 99.5% | 97.7% | 929 | 99.6% | 99.6% | 99.1% |
+| 2026-01 | 143.7 | 784 | 100.1% | 99.6% | 95.0% | 959 | 99.4% | 99.7% | 98.7% |
+| 2026-04 | 140.6 | 795 | 100.0% | 99.3% | 92.6% | 899 | 99.7% | 99.7% | 94.3% |
+| 2026-11 | 125.1 | 464 | 100.0% | 99.0% | 76.9% | 588 | 99.3% | 99.3% | 83.5% |
+
+2026-11 has fewer comparable station-days because the next day's 00:00
+sample was often one of the observations the crawler missed. Over every
+2026-11 station-day that has a CODiS value (754 for rain, 930 for
+sunshine) the rollup recovers 69.8% of rain and 76.6% of sunshine, and
+the model cumulative 98.1% of rain.
+
+Excluded: 701 station-days where CODiS reports a trace of rain (code
+-9.8) rather than an amount. On 3 of them this dataset's cumulative
+shows more than 0.5 mm.
+
+What this shows:
+
+- **Rain.** The API's end-of-day total is within 0.5 mm of CODiS on 98.9%
+  to 100% of station-days. There is no systematic 1-2 mm/day excess.
+- **Sunshine.** The API total is 0.3% to 0.7% *below* CODiS overall, and
+  within 0.1 h on 91% to 95% of station-days. Days where the API exceeds
+  CODiS by an hour or more: 3 of 4,288, all at station `467571` in
+  2026-04 (04-21, 04-26, 04-27). The 13.0 h vs 11.8 h example above is
+  real, but it is specific to that station in that month. (The opposite,
+  API an hour or more below CODiS, occurs on 5 station-days.)
+- **The rollup is what falls short, for two reasons, both on our side.**
+  A window value is NULL when the previous observation is missing, is a
+  sentinel, or breaks monotonicity, and at the first observation of the
+  day. Splitting station-days by whether all 144 observations are there:
+
+  | Month | Rain rollup, complete days | Rain rollup, incomplete days | Sunshine rollup, complete days | Sunshine rollup, incomplete days |
+  |---|---|---|---|---|
+  | 2025-09 | 97.2% | 95.8% | 98.6% | 97.8% |
+  | 2025-11 | 98.5% | 95.7% | 99.2% | 98.8% |
+  | 2026-01 | 95.0% | 94.8% | 99.0% | 97.2% |
+  | 2026-04 | 97.7% | 85.7% | 99.6% | 92.2% |
+  | 2026-11 | no complete days | 69.8% | no complete days | 76.6% |
+
+  So the model's own NULL rules cost 1.5% to 5% of rain even when no
+  observation is missing, and missed observations cost far more: 14% of
+  rain on incomplete days in 2026-04 and 30% in 2026-11. The cumulative
+  column is not affected in the same way, because one surviving late
+  observation carries the whole day's total.
+- Daily mean temperature agrees with CODiS to within 0.1 °C (standard
+  deviation), which confirms the two sides are aligned on the same days.
+
+Consequences:
+
+- Do not describe O-A0003-001 as running higher than CODiS. For daily
+  totals the two agree. The same claim is repeated in the comment at the
+  top of `stg_observations.sql` and in the mart column descriptions;
+  those still need correcting.
+- For daily and coarser rain or sunshine totals, the cumulative column is
+  the more accurate source. The window-sum rollup understates: by a few
+  percent in months with near-complete data, by a quarter to a third in
+  2026-11. Other months with many missed observations were not measured.
+  Changing the rollup facts to use the cumulative is an open decision.
+- The "00:00 carries the previous day's total" rule holds almost always
+  but not always (e.g. `467420` on 2026-01-05: 9.9 h at 23:50, 0.4 h at
+  the next 00:00).
+- Source: the comparison data came from the CODiS website's own data
+  endpoint (about 170 requests), not from a documented API. Its terms of
+  use were not reviewed.
+
 ### Downstream impact
 
 The mis-modeling has propagated to two places that matter:
