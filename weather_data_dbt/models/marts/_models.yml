@@ -268,10 +268,9 @@ models:
           enforced** (per ADR-004): at Taipei 00:00 sharp this column is
           overridden to 0.0 even though the raw column may still carry
           CWA's previous-day leftover. Only manned (署屬有人站) stations populate
-          this. Daily endpoint may differ from CWA's web-portal CSV (CODiS)
-          by ~1-2 hours due to a known CWA-internal inconsistency between
-          the O-A0003-001 API and the CODiS post-processed hourly output;
-          we crawl O-A0003-001 and treat that as the contract.
+          this. CWA's end-of-day total (the raw value at the next 00:00)
+          agrees with CODiS daily values: 99.3% to 99.7% of CODiS over the
+          months reconciled (ADR-004, "CODiS reconciliation").
         # Warn-tier ceiling at 14h: solstice physical max in Taiwan ~14h.
         # Catches scale-of-10 / sign-error bugs while comfortably covering
         # any plausible real cumulative-daily value.

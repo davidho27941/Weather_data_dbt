@@ -160,9 +160,9 @@ What this shows:
 Consequences:
 
 - Do not describe O-A0003-001 as running higher than CODiS. For daily
-  totals the two agree. The same claim is repeated in the comment at the
-  top of `stg_observations.sql` and in the mart column descriptions;
-  those still need correcting.
+  totals the two agree. The same claim was repeated in a comment in
+  `stg_observations.sql` and in a mart column description; both were
+  corrected on 2026-12-06.
 - For daily and coarser rain or sunshine totals, the cumulative column is
   the more accurate source. The window-sum rollup understates: by a few
   percent in months with near-complete data, by a quarter to a third in

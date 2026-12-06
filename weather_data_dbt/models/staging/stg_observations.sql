@@ -195,12 +195,14 @@ translated as (
    sentinel translation (per ADR-001 / ADR-002): bronze + *_raw stay
    faithful to CWA, *_cleaned reflects our consumption model.
 
-   We deliberately accept that the daily cumulative ENDPOINT in our
-   dataset can differ from CWA's web-portal hourly CSV (CODiS) by ~1-2
-   hours/day for sunshine and ~1-2 mm/day for precipitation — that is
-   a known CWA-internal inconsistency between the O-A0003-001 API
-   (which we crawl) and CODiS post-processed hourly output (which we
-   do not). Documented in ADR-004's "Known caveats" section.
+   The value overridden here is CWA's own end-of-day total for the
+   previous day, and it agrees with CODiS daily values (ADR-004, "CODiS
+   reconciliation": rain 99.8% to 100.1% of CODiS, sunshine 99.3% to
+   99.7%). An earlier version of this comment said the API runs 1-2 h
+   or 1-2 mm per day above CODiS; that came from one station in one
+   month (467571, 2026-04) and does not hold in general. Because the
+   cleaned cumulative loses that value at 00:00, it is kept separately
+   as `*_previous_day_total` for the daily rollups.
 #}
 enforced_reset as (
     select * replace(
