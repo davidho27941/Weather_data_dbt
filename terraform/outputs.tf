@@ -1,15 +1,15 @@
 output "service_account_emails" {
-  description = "Email addresses of the five managed SAs."
+  description = "Email addresses of the managed SAs."
   value       = { for k in keys(local.service_accounts) : k => "${k}@${var.project}.iam.gserviceaccount.com" }
 }
 
 output "cloud_run_job_names" {
-  description = "Names of the three pipeline Cloud Run Jobs."
+  description = "Names of the pipeline Cloud Run Jobs."
   value       = local.cloud_run_jobs
 }
 
 output "scheduler_trigger_names" {
-  description = "Names of the three Cloud Scheduler triggers."
+  description = "Names of the Cloud Scheduler triggers."
   value       = [for t in google_cloud_scheduler_job.triggers : t.name]
 }
 

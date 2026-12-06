@@ -40,6 +40,7 @@ Email alert arrives. First two questions, in order:
    - `bronze-daily-load` → §1
    - `dbt-weekly-build` → §3
    - `dbt-hourly-freshness` → §4
+   - `raw-monthly-archive` → §8
 
 Always look at the most recent execution before assuming. The alert
 auto-closes after 24h; a closed alert doesn't mean the underlying
@@ -416,6 +417,68 @@ suspected cause; downstream rebuilds will inherit the same bad data.
 For multi-week replay, prefer running `bronze-daily-load` once with a
 month-long lookback over running it daily N times. MERGE is
 idempotent but slot consumption isn't.
+
+## §8 — Raw archive (`raw-monthly-archive`)
+
+Once a month (3rd, 10:00 Asia/Taipei) the job packs the previous UTC month
+of `gs://side-project-weather-data/weather_data/` into one Parquet file in
+the backup bucket. Details: [`infra/archive/README.md`](../infra/archive/README.md).
+
+### The job failed
+
+Read the last line of the execution log; the exit code says which case:
+
+| Exit | Meaning | What to do |
+|---|---|---|
+| 1 | The month has no source files | On the schedule this means the crawler stored nothing for a month: go to §1. For a known-empty month during backfill, rerun with `ALLOW_EMPTY=true`. |
+| 2 | The month is archived, but the source bucket has changed since | The log says how many objects were added, removed or changed. The archive was left alone. Decide by hand: objects added late are still safe in the source bucket; objects removed or changed need an explanation before anything else. |
+| 3 | A download or the finished archive failed its checksum, or another run was writing the same month | Nothing was committed. Rerun the same month. |
+| other | Crash, timeout, permissions | Rerun the same month. A rerun is always safe: writes are create-only, and an archive left without a manifest is verified and adopted. |
+
+Rerun one month:
+
+```bash
+gcloud run jobs execute raw-monthly-archive --region=asia-east1 \
+  --update-env-vars=MONTH=2026-11
+```
+
+### Which months are archived
+
+A month is archived only if its manifest exists:
+
+```bash
+gcloud storage ls gs://side-project-weather-data-backup/manifests/weather_data/
+```
+
+### Restore files from an archive
+
+The backup bucket is ARCHIVE class: reading costs $0.05 per GiB plus a
+per-object charge, so download the one month you need, once.
+
+```bash
+# 1. Download the month.
+gcloud storage cp \
+  gs://side-project-weather-data-backup/weather_data/year=2026/month=11/2026-11.parquet /tmp/
+
+# 2. Unpack. Every payload is checked against the CRC32C stored with it.
+pip install -r infra/archive/requirements.txt
+python infra/archive/restore_month.py /tmp/2026-11.parquet /tmp/restored
+#    one day only:  --only weather_data/2026-11-19/
+
+# 3. Compare with what the source bucket still has before copying anything.
+gcloud storage ls gs://side-project-weather-data/weather_data/2026-11-19/ | wc -l
+ls /tmp/restored/weather_data/2026-11-19 | wc -l
+
+# 4. Copy back only what is missing (-n never overwrites).
+gcloud storage cp -n -r /tmp/restored/weather_data/2026-11-19 \
+  gs://side-project-weather-data/weather_data/
+```
+
+Restored objects get a new creation time, so they start in STANDARD again
+and `time_created` no longer says when the crawler stored them; the
+original time is in the archive's `time_created` column and in the manifest.
+
+After restoring, reload the affected days into bronze (§2).
 
 ## Reference commands
 

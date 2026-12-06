@@ -76,12 +76,38 @@ resource "google_storage_bucket_iam_member" "crawler_bucket_viewer" {
 }
 
 # ---------------------------------------------------------------------------
+# raw-archiver (monthly archive job, infra/archive/).
+#
+# Source bucket: read only.
+# Backup bucket: create + read, nothing else. objectCreator cannot overwrite
+# or delete an existing object, so the job is unable to damage an archive it
+# wrote earlier; objectViewer lets it see that a month is already archived.
+# ---------------------------------------------------------------------------
+resource "google_storage_bucket_iam_member" "raw_archiver_source_viewer" {
+  bucket = var.gcs_bucket
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.sas["raw-archiver"].email}"
+}
+
+resource "google_storage_bucket_iam_member" "raw_archiver_backup_creator" {
+  bucket = google_storage_bucket.backup.name
+  role   = "roles/storage.objectCreator"
+  member = "serviceAccount:${google_service_account.sas["raw-archiver"].email}"
+}
+
+resource "google_storage_bucket_iam_member" "raw_archiver_backup_viewer" {
+  bucket = google_storage_bucket.backup.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.sas["raw-archiver"].email}"
+}
+
+# ---------------------------------------------------------------------------
 # act-as: gha-cd needs roles/iam.serviceAccountUser on the two runtime
 # SAs to deploy `gcloud run jobs update` against jobs that use them.
 # ---------------------------------------------------------------------------
 
 locals {
-  cd_act_as_targets = ["dbt-runner", "bronze-loader"]
+  cd_act_as_targets = ["dbt-runner", "bronze-loader", "raw-archiver"]
 }
 
 resource "google_service_account_iam_member" "gha_cd_act_as" {
@@ -90,4 +116,8 @@ resource "google_service_account_iam_member" "gha_cd_act_as" {
   service_account_id = "projects/${var.project}/serviceAccounts/${each.key}@${var.project}.iam.gserviceaccount.com"
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:gha-cd@${var.project}.iam.gserviceaccount.com"
+
+  # The targets are named by email, so Terraform cannot see that they must
+  # exist first.
+  depends_on = [google_service_account.sas]
 }

@@ -1,0 +1,37 @@
+name: archive CI
+
+# Unit tests for the raw-archive job on every PR that touches it. No GCP
+# access: the tests run against an in-memory fake bucket.
+
+on:
+  pull_request:
+    paths:
+      - 'infra/archive/**'
+      - '.github/workflows/archive_ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Unit tests
+        working-directory: infra/archive
+        run: |
+          pip install -r requirements.txt pytest
+          python -m pytest -q tests
+
+      - name: Image builds
+        run: docker build -t raw-archiver:ci -f infra/archive/Dockerfile infra/archive/

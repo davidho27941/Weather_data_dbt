@@ -38,7 +38,22 @@ variable "schedules" {
     bronze-daily-load    = "0 2 * * *"
     dbt-weekly-build     = "30 2 * * 1"
     dbt-hourly-freshness = "0 * * * *"
+    # 3rd of the month, 10:00 Taipei = 02:00 UTC. The job archives the
+    # previous UTC month; two days of slack let late revisions land first.
+    raw-monthly-archive = "0 10 3 * *"
   }
+}
+
+variable "backup_bucket" {
+  description = "GCS bucket holding the monthly Parquet archives of the crawler bucket. Globally unique; cannot be renamed later."
+  type        = string
+  default     = "side-project-weather-data-backup"
+}
+
+variable "backup_bucket_location" {
+  description = "Location of the backup bucket. Deliberately not the source bucket's region (ASIA-EAST1). Cannot be changed later."
+  type        = string
+  default     = "ASIA-NORTHEAST1"
 }
 
 variable "crawler_sa" {

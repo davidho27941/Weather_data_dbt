@@ -45,9 +45,8 @@ resource "google_monitoring_alert_policy" "cloud_run_job_failure" {
   documentation {
     mime_type = "text/markdown"
     content   = <<-EOT
-      A pipeline Cloud Run Job (bronze-daily-load / dbt-weekly-build /
-      dbt-hourly-freshness) finished with result=failed after exhausting
-      retries.
+      A pipeline Cloud Run Job (${join(" / ", local.cloud_run_jobs)})
+      finished with result=failed after exhausting retries.
 
       Investigate:
         gcloud run jobs executions list --job=<job-name> --region=asia-east1 --limit=5
@@ -63,7 +62,7 @@ resource "google_monitoring_alert_policy" "cloud_run_job_failure" {
         metric.type="run.googleapis.com/job/completed_execution_count"
         AND resource.type="cloud_run_job"
         AND metric.label.result="failed"
-        AND resource.label.job_name=monitoring.regex.full_match("bronze-daily-load|dbt-weekly-build|dbt-hourly-freshness")
+        AND resource.label.job_name=monitoring.regex.full_match("${join("|", local.cloud_run_jobs)}")
       EOT
 
       aggregations {

@@ -74,3 +74,45 @@ resource "google_storage_bucket" "crawler" {
     prevent_destroy = true
   }
 }
+
+# ---------------------------------------------------------------------------
+# Backup bucket for the crawler bucket above.
+#
+# Holds one Parquet archive per month of raw crawler payloads plus a JSON
+# manifest, written by the raw-monthly-archive Cloud Run Job
+# (infra/archive/):
+#
+#   weather_data/year=YYYY/month=MM/<YYYY-MM>.parquet
+#   manifests/weather_data/<YYYY-MM>.json
+#
+# - Different location from the source, so one regional problem cannot take
+#   both copies.
+# - ARCHIVE class from the start: objects are written once and read only to
+#   restore. (365-day minimum storage duration; fine for write-once data.)
+# - Versioning on: if anything ever does overwrite an archive, the previous
+#   generation is kept.
+# - Uniform bucket-level access and enforced public access prevention:
+#   access is IAM only, and only the archive job's SA can write.
+# ---------------------------------------------------------------------------
+
+resource "google_storage_bucket" "backup" {
+  name     = var.backup_bucket
+  project  = var.project
+  location = var.backup_bucket_location
+
+  storage_class               = "ARCHIVE"
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+
+  versioning {
+    enabled = true
+  }
+
+  soft_delete_policy {
+    retention_duration_seconds = 604800
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}

@@ -42,6 +42,7 @@ resource "google_cloud_scheduler_job" "triggers" {
     google_cloud_run_v2_job.bronze_daily_load,
     google_cloud_run_v2_job.dbt_weekly_build,
     google_cloud_run_v2_job.dbt_hourly_freshness,
+    google_cloud_run_v2_job.raw_monthly_archive,
   ]
 }
 
@@ -63,5 +64,6 @@ resource "google_cloud_run_v2_job_iam_member" "scheduler_invoker" {
     google_cloud_run_v2_job.bronze_daily_load,
     google_cloud_run_v2_job.dbt_weekly_build,
     google_cloud_run_v2_job.dbt_hourly_freshness,
+    google_cloud_run_v2_job.raw_monthly_archive,
   ]
 }
