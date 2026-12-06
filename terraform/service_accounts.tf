@@ -8,9 +8,13 @@ locals {
       display_name = "bronze daily-load Cloud Run Job runtime"
       description  = "Runtime SA for bronze-daily-load Cloud Run Job. Reads GCS, writes weather_raw."
     }
+    "raw-archiver" = {
+      display_name = "raw monthly-archive Cloud Run Job runtime"
+      description  = "Runtime SA for raw-monthly-archive. Reads the crawler bucket, creates objects in the backup bucket."
+    }
     "scheduler-invoker" = {
       display_name = "Cloud Scheduler → Cloud Run Job invoker"
-      description  = "OAuth identity Cloud Scheduler triggers use to call the three pipeline jobs."
+      description  = "OAuth identity Cloud Scheduler triggers use to call the pipeline jobs."
     }
     "gha-ci" = {
       display_name = "GitHub Actions dbt CI"

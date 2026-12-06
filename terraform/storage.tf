@@ -74,3 +74,49 @@ resource "google_storage_bucket" "crawler" {
     prevent_destroy = true
   }
 }
+
+# ---------------------------------------------------------------------------
+# Backup bucket for the crawler bucket above.
+#
+# Holds one Parquet archive per month of raw crawler payloads plus a JSON
+# manifest, written by the raw-monthly-archive Cloud Run Job
+# (infra/archive/):
+#
+#   weather_data/year=YYYY/month=MM/<YYYY-MM>.parquet
+#   manifests/weather_data/<YYYY-MM>.json
+#
+# - Same region as the source and as the BigQuery datasets (asia-east1).
+#   BigQuery can only read a bucket colocated with the dataset, and reading
+#   the archives with SQL is half the point of having them. The trade-off:
+#   this protects against deletes, overwrites and loss of the source bucket,
+#   not against a regional outage.
+# - STANDARD class: under 1 GiB in total, so the class makes a fraction of a
+#   cent of difference per month, and STANDARD has no retrieval fee or
+#   minimum storage duration when the archives are queried.
+# - Versioning on: if anything ever does overwrite an archive, the previous
+#   generation is kept.
+# - Uniform bucket-level access and enforced public access prevention:
+#   access is IAM only, and only the archive job's SA can write.
+# ---------------------------------------------------------------------------
+
+resource "google_storage_bucket" "backup" {
+  name     = var.backup_bucket
+  project  = var.project
+  location = var.backup_bucket_location
+
+  storage_class               = "STANDARD"
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+
+  versioning {
+    enabled = true
+  }
+
+  soft_delete_policy {
+    retention_duration_seconds = 604800
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}

@@ -133,7 +133,7 @@ locals {
               targetAxis = "Y1"
               timeSeriesQuery = {
                 timeSeriesFilter = {
-                  filter = "metric.type=\"run.googleapis.com/job/completed_execution_count\" resource.type=\"cloud_run_job\" resource.label.job_name=monitoring.regex.full_match(\"bronze-daily-load|dbt-weekly-build|dbt-hourly-freshness\")"
+                  filter = "metric.type=\"run.googleapis.com/job/completed_execution_count\" resource.type=\"cloud_run_job\" resource.label.job_name=monitoring.regex.full_match(\"${join("|", local.cloud_run_jobs)}\")"
                   aggregation = {
                     alignmentPeriod    = "3600s"
                     perSeriesAligner   = "ALIGN_SUM"

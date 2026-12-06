@@ -1,0 +1,134 @@
+name: archive CD
+
+# On every push to main that touches the raw-archive job (infra/archive/**),
+# or this workflow itself:
+#   1. Run the job's unit tests.
+#   2. Build the raw-archiver Docker image (infra/archive/Dockerfile).
+#   3. Push to Artifact Registry under two tags:
+#        ${REGION}-docker.pkg.dev/${PROJECT}/dbt/raw-archiver:${SHA}
+#        ${REGION}-docker.pkg.dev/${PROJECT}/dbt/raw-archiver:latest
+#   4. Roll the raw-monthly-archive Cloud Run Job onto the new image.
+#
+# The Job definition itself (CPU / memory / timeout / SA / schedule) lives
+# in terraform/cloud_run_jobs.tf; only the image tag rolls forward here.
+#
+# First deployment: the Job does not exist until `terraform apply` has run,
+# and Terraform needs the `:latest` image to exist to create it. So step 4
+# is skipped with a warning while the Job is missing: merge (image is
+# pushed) -> terraform apply (Job created on `:latest`).
+#
+# Reuses the gha-cd@... service account of dbt_cd.yml / bq_cd.yml.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'infra/archive/**'
+      - '.github/workflows/archive_cd.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Image tag to build/push/roll (defaults to git SHA)'
+        required: false
+        default: ''
+
+concurrency:
+  group: archive-cd-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write   # reserved for future WIF migration
+
+env:
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'side-project-staging' }}
+  BQ_LOCATION: ${{ vars.BQ_LOCATION || 'asia-east1' }}
+  AR_REPO: ${{ vars.AR_REPO || 'dbt' }}
+
+jobs:
+  build_push_roll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve image tag
+        id: tag
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Unit tests
+        working-directory: infra/archive
+        run: |
+          pip install -r requirements.txt pytest
+          python -m pytest -q tests
+
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_CD }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${BQ_LOCATION}-docker.pkg.dev" --quiet
+
+      - name: Build image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          IMAGE="${BQ_LOCATION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPO}/raw-archiver"
+          docker build \
+            -t "${IMAGE}:${TAG}" \
+            -t "${IMAGE}:latest" \
+            -f infra/archive/Dockerfile \
+            infra/archive/
+
+      - name: Push image (sha + latest)
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          IMAGE="${BQ_LOCATION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPO}/raw-archiver"
+          docker push "${IMAGE}:${TAG}"
+          docker push "${IMAGE}:latest"
+
+      - name: Roll Cloud Run Job onto new image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          IMAGE="${BQ_LOCATION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPO}/raw-archiver:${TAG}"
+          if ! gcloud run jobs describe raw-monthly-archive \
+              --project="${GCP_PROJECT_ID}" --region="${BQ_LOCATION}" >/dev/null 2>&1; then
+            echo "::warning::raw-monthly-archive does not exist yet; image pushed, roll skipped. Run terraform apply."
+            exit 0
+          fi
+          echo "==> updating raw-monthly-archive → ${IMAGE}"
+          gcloud run jobs update raw-monthly-archive \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${BQ_LOCATION}" \
+            --image="${IMAGE}"
+
+      - name: Summary
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          {
+            echo "## archive CD"
+            echo
+            echo "- image tag: \`${TAG}\`"
+            echo "- pushed to: \`${BQ_LOCATION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPO}/raw-archiver\`"
+            echo "- updated job: \`raw-monthly-archive\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -85,6 +85,16 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 
 ---
 
+### 6b. 原始檔每月封存到備份 bucket（issue #20，2026-12-06）
+- 目的：`gs://side-project-weather-data` 是原始資料唯一副本、沒有版本控管；每月把小檔打包成一個 Parquet 存到另一個地區的備份 bucket。
+- [x] 2026-12-06：封存 Job（`infra/archive/`）、還原工具、Terraform（備份 bucket、服務帳號、Job、排程、告警涵蓋）、CI/CD、runbook §8
+- [x] 2026-12-06：以真實的 2026-11 整月做本機 dry run：4,309 個檔、1.94 GiB → 29.8 MiB（67 倍），記憶體峰值 340 MB；BigQuery 可載入並解析 payload；還原 2026-11-19 的 142 個檔與原檔逐位元組相同
+- [ ] `terraform apply`（新增 9、修改 3；bucket 名稱與地區之後不能改；2026-12-06 決定放 `ASIA-EAST1`、`STANDARD`，讓 BigQuery 可直接讀）
+- [ ] 在 Cloud Run 上跑第一個月份並做一次完整還原比對
+- [ ] 回補 2025-06 → 2026-10（2026-07、08、09 沒有資料，用 `ALLOW_EMPTY=true`）；取回與讀取費用約 2.2 美元
+- [ ] 以 hive 分區外部表從 BigQuery 讀備份 bucket（尚未測試）
+- 未決：是否包含 `weather_station/`、`rain_fall/`；封存後小檔是否設期限刪除
+
 ## P2 — 爬蟲健壯性
 
 ### 7. retry decorator 只對可重試錯誤重試

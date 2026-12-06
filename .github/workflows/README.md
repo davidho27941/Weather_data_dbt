@@ -7,6 +7,8 @@ Four workflows live here:
 | [`dbt_ci.yml`](dbt_ci.yml) | PRs touching `weather_data_dbt/**` or `infra/dbt/**` | `dbt deps` + `dbt parse` + `dbt build --target ci --full-refresh --vars '{ci_sample_days: 7}'` against `weather_ci_*` |
 | [`dbt_cd.yml`](dbt_cd.yml) | Push to `main` touching `weather_data_dbt/**` or `infra/dbt/**` | Build + push image to Artifact Registry, then `gcloud run jobs update` on `dbt-weekly-build` and `dbt-hourly-freshness` |
 | [`bq_cd.yml`](bq_cd.yml) | Push to `main` touching `infra/bq/**` | Build + push the `bronze-loader` image, then `gcloud run jobs update` on `bronze-daily-load` |
+| [`archive_ci.yml`](archive_ci.yml) | PRs touching `infra/archive/**` | Unit tests of the raw-archive job (no GCP access) + image build |
+| [`archive_cd.yml`](archive_cd.yml) | Push to `main` touching `infra/archive/**` | Unit tests, build + push the `raw-archiver` image, then `gcloud run jobs update` on `raw-monthly-archive` (skipped while the job does not exist yet) |
 | [`build_dbt_docs.yml`](build_dbt_docs.yml) | Push to `main` touching `weather_data_dbt/**` | `dbt docs generate` + publish to GitHub Pages |
 
 ## One-time GCP setup

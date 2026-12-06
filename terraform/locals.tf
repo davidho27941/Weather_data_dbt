@@ -1,5 +1,5 @@
 locals {
-  cloud_run_jobs = ["bronze-daily-load", "dbt-weekly-build", "dbt-hourly-freshness"]
+  cloud_run_jobs = ["bronze-daily-load", "dbt-weekly-build", "dbt-hourly-freshness", "raw-monthly-archive"]
 
   # The three "production" stg datasets dbt writes to. weather_dev_* and
   # weather_ci_* are intentionally NOT managed here — they are dev /

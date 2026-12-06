@@ -5,13 +5,13 @@ shell scripts:
 
 | Resource | TF file |
 |---|---|
-| 5 service accounts (`dbt-runner`, `bronze-loader`, `scheduler-invoker`, `gha-ci`, `gha-cd`) | [`service_accounts.tf`](service_accounts.tf) |
+| 6 service accounts (`dbt-runner`, `bronze-loader`, `raw-archiver`, `scheduler-invoker`, `gha-ci`, `gha-cd`) | [`service_accounts.tf`](service_accounts.tf) |
 | Artifact Registry repo `dbt` | [`artifact_registry.tf`](artifact_registry.tf) |
 | Project / repo / bucket / act-as IAM | [`iam.tf`](iam.tf) |
 | Three managed BQ datasets (`weather_staging`, `weather_intermediate`, `weather_marts`) + dataset-level IAM (incl. `weather_raw` viewer/editor grants) | [`bigquery.tf`](bigquery.tf) |
-| Crawler GCS bucket `side-project-weather-data` (settings + Standard→Nearline→Coldline→Archive lifecycle) | [`storage.tf`](storage.tf) |
-| Three Cloud Run Jobs (`bronze-daily-load`, `dbt-weekly-build`, `dbt-hourly-freshness`) | [`cloud_run_jobs.tf`](cloud_run_jobs.tf) |
-| Three Cloud Scheduler triggers + invoker IAM | [`cloud_scheduler.tf`](cloud_scheduler.tf) |
+| Crawler GCS bucket `side-project-weather-data` (settings + Standard→Nearline→Coldline→Archive lifecycle) and its backup bucket (monthly Parquet archives, same region, versioned) | [`storage.tf`](storage.tf) |
+| Four Cloud Run Jobs (`bronze-daily-load`, `dbt-weekly-build`, `dbt-hourly-freshness`, `raw-monthly-archive`) | [`cloud_run_jobs.tf`](cloud_run_jobs.tf) |
+| Four Cloud Scheduler triggers + invoker IAM | [`cloud_scheduler.tf`](cloud_scheduler.tf) |
 | Email notification channel + Cloud Run Job failure alert policy | [`monitoring.tf`](monitoring.tf) |
 
 **Out of scope** (intentional):
