@@ -51,9 +51,9 @@ variable "backup_bucket" {
 }
 
 variable "backup_bucket_location" {
-  description = "Location of the backup bucket. Deliberately not the source bucket's region (ASIA-EAST1). Cannot be changed later."
+  description = "Location of the backup bucket. Same region as the BigQuery datasets (asia-east1), so the archives can be read as an external table. Cannot be changed later."
   type        = string
-  default     = "ASIA-NORTHEAST1"
+  default     = "ASIA-EAST1"
 }
 
 variable "crawler_sa" {

@@ -85,10 +85,14 @@ resource "google_storage_bucket" "crawler" {
 #   weather_data/year=YYYY/month=MM/<YYYY-MM>.parquet
 #   manifests/weather_data/<YYYY-MM>.json
 #
-# - Different location from the source, so one regional problem cannot take
-#   both copies.
-# - ARCHIVE class from the start: objects are written once and read only to
-#   restore. (365-day minimum storage duration; fine for write-once data.)
+# - Same region as the source and as the BigQuery datasets (asia-east1).
+#   BigQuery can only read a bucket colocated with the dataset, and reading
+#   the archives with SQL is half the point of having them. The trade-off:
+#   this protects against deletes, overwrites and loss of the source bucket,
+#   not against a regional outage.
+# - STANDARD class: under 1 GiB in total, so the class makes a fraction of a
+#   cent of difference per month, and STANDARD has no retrieval fee or
+#   minimum storage duration when the archives are queried.
 # - Versioning on: if anything ever does overwrite an archive, the previous
 #   generation is kept.
 # - Uniform bucket-level access and enforced public access prevention:
@@ -100,7 +104,7 @@ resource "google_storage_bucket" "backup" {
   project  = var.project
   location = var.backup_bucket_location
 
-  storage_class               = "ARCHIVE"
+  storage_class               = "STANDARD"
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
 

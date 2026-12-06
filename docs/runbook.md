@@ -452,8 +452,9 @@ gcloud storage ls gs://side-project-weather-data-backup/manifests/weather_data/
 
 ### Restore files from an archive
 
-The backup bucket is ARCHIVE class: reading costs $0.05 per GiB plus a
-per-object charge, so download the one month you need, once.
+The backup bucket is in `asia-east1`, STANDARD class: no retrieval fee.
+To look inside a month without restoring anything, BigQuery can read the
+archives directly (bucket and datasets are in the same region).
 
 ```bash
 # 1. Download the month.
