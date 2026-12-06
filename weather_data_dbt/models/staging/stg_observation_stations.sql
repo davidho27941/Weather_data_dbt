@@ -19,11 +19,15 @@
 
 with bronze as (
     select * from {{ source('weather_raw', 'observation_stations') }}
+),
+
+codis as (
+    select station_id, codis_attribute from {{ ref('codis_station_attributes') }}
 )
 
 select
     station_id,
-    {{ classify_station_type('station_id') }} as station_type,
+    {{ station_type_label('codis.codis_attribute') }} as station_type,
     station_name,
     county_name,
     county_code,
@@ -35,3 +39,4 @@ select
     first_observed_at,
     last_observed_at
 from bronze
+left join codis using (station_id)

@@ -111,18 +111,24 @@ with bronze as (
     {%- endif %}
 ),
 
+codis as (
+    select station_id, codis_attribute from {{ ref('codis_station_attributes') }}
+),
+
 translated as (
     select
         -- ids and station context
         station_id,
         station_name,
-        station_type,
+        -- CODiS category first; stations CODiS does not list are '其他'.
+        -- Bronze's own station_type (station_id prefix rule) is not exposed.
+        {{ station_type_label('codis.codis_attribute') }} as station_type,
 
-        -- station capability flags (from station_type, not from data values).
-        -- Only manned stations (有人站) carry the full sensor suite.
-        station_type = '有人站' as has_pressure_sensor,
-        station_type = '有人站' as has_sunshine_sensor,
-        station_type = '有人站' as has_uv_sensor,
+        -- station capability flags. Still the old rule: bronze's prefix-based
+        -- type ('46…' = 有人站), not data values and not the CODiS category.
+        bronze.station_type = '有人站' as has_pressure_sensor,
+        bronze.station_type = '有人站' as has_sunshine_sensor,
+        bronze.station_type = '有人站' as has_uv_sensor,
 
         -- ----- numeric measurements: raw + cleaned ---------------------------
         {% for col in numeric_columns -%}
@@ -168,6 +174,7 @@ translated as (
         ingest_at,
         ingest_source
     from bronze
+    left join codis using (station_id)
 ),
 
 {# Strict 00:00 reset enforcement (per ADR-004 §X).

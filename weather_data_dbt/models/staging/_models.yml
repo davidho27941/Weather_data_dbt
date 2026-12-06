@@ -29,20 +29,20 @@ models:
       - name: station_name
         description: Station name (zh-TW).
       - name: station_type
-        description: 有人站 (manned) / 自動站 (automatic) / 農業雨量站 (agricultural rain-fall).
+        description: 有人站 (manned) / 農業站 (agricultural) / 自動站 (automatic), from the CODiS station list; 其他 for stations CODiS does not list.
         tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業雨量站']
+                values: ['有人站', '自動站', '農業站', '其他']
 
       # ----- capability flags -----
       - name: has_pressure_sensor
-        description: True if station type is 有人站; only manned stations measure air pressure.
+        description: True if the station_id starts with '46' (CWA manned station). Not derived from data and not from the CODiS category.
       - name: has_sunshine_sensor
-        description: True if station type is 有人站.
+        description: True if the station_id starts with '46' (CWA manned station).
       - name: has_uv_sensor
-        description: True if station type is 有人站.
+        description: True if the station_id starts with '46' (CWA manned station).
 
       # ----- numeric measurements (raw + cleaned) -----
       - name: air_temperature_raw
@@ -179,12 +179,12 @@ models:
           - not_null
           - unique
       - name: station_type
-        description: 有人站 / 自動站 / 農業雨量站 (derived from station_id prefix).
+        description: CODiS category (有人站 / 農業站 / 自動站); 其他 for stations CODiS does not list.
         tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業雨量站']
+                values: ['有人站', '自動站', '農業站', '其他']
       - name: ingest_source
         description: "'manned' (C-B0074-001) or 'unmanned' (C-B0074-002)."
         tests:

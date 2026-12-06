@@ -58,6 +58,12 @@ vars:
 # `weather` becomes `weather_dev_staging` / `weather_dev_intermediate` / ...
 # in dev, and `weather_staging` / `weather_intermediate` / ... in stg/prod.
 # ---------------------------------------------------------------------------
+seeds:
+  weather_data_dbt:
+    # Without a custom schema a seed lands in the bare target dataset
+    # (`weather`), which does not exist and is not ours to create.
+    +schema: staging
+
 models:
   weather_data_dbt:
     +persist_docs:

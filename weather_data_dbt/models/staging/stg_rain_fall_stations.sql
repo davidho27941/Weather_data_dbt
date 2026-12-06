@@ -11,11 +11,15 @@
 
 with bronze as (
     select * from {{ source('weather_raw', 'rain_fall_stations') }}
+),
+
+codis as (
+    select station_id, codis_attribute from {{ ref('codis_station_attributes') }}
 )
 
 select
     station_id,
-    '農業雨量站' as station_type,
+    {{ station_type_label('codis.codis_attribute') }} as station_type,
     station_name,
     -- Cast city_code / town_code to STRING. Bronze's bq autodetect inferred
     -- INT64 from the all-numeric values, but the union with CWA stations
@@ -29,3 +33,4 @@ select
     station_longitude,
     ingest_at
 from bronze
+left join codis using (station_id)

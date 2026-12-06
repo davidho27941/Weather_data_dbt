@@ -42,7 +42,7 @@ sources:
           - name: station_name
             description: Station name in zh-TW.
           - name: station_type
-            description: 有人站 / 自動站 / 農業雨量站
+            description: 有人站 / 自動站 / 農業雨量站, by station_id prefix. Staging replaces it with the CODiS category.
           - name: measure_at
             description: Observation timestamp in UTC (BQ TIMESTAMP).
           - name: measure_date

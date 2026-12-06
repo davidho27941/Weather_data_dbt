@@ -20,7 +20,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業雨量站']
+                values: ['有人站', '自動站', '農業站', '其他']
       - name: station_source
         tests:
           - accepted_values:
@@ -79,7 +79,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['有人站', '自動站', '農業雨量站']
+                values: ['有人站', '自動站', '農業站', '其他']
       - name: has_pressure_sensor
         description: Station carries a pressure sensor (only manned stations).
       - name: has_sunshine_sensor
