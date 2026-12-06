@@ -3,7 +3,8 @@
 --
 -- MERGEs one day of crawler JSON, already loaded into the transient table
 -- `observations_daily_staging`, into the partitioned bronze observations
--- table, then drops the staging table. Idempotent on (station_id, measure_at).
+-- table, upserts `observation_stations` (station metadata carried by the same
+-- files), then drops the staging table. Idempotent on (station_id, measure_at).
 --
 -- The staging table is loaded by daily_load.sh with `bq load` and the
 -- explicit schema in schemas/observations.json. Do NOT load it with schema
@@ -145,7 +146,90 @@ EXECUTE IMMEDIATE FORMAT("""
 """, project_id, dataset, project_id, dataset);
 
 -- ----------------------------------------------------------------------------
--- 2. Drop the daily staging table — it is a build artifact, not data.
+-- 2. Upsert station metadata carried by the observation files.
+--
+--    Every observation file repeats each station's name, county, town,
+--    altitude and coordinates (GeoInfo). The station-list endpoints the
+--    crawler also stores do not cover every station that reports here
+--    (107 of 375 were missing from dim_stations in 2026-12, so their rows
+--    had no latitude/longitude). This table is the station list as seen in
+--    the observations themselves: one row per station_id, attributes from
+--    the most recent observation loaded.
+--
+--    Coordinates are the WGS84 pair; the files also carry TWD67.
+--    Out-of-order backfills are safe: attributes only move forward in time,
+--    first/last_observed_at only widen.
+-- ----------------------------------------------------------------------------
+EXECUTE IMMEDIATE FORMAT("""
+  CREATE TABLE IF NOT EXISTS `%s.%s.observation_stations` (
+    station_id         STRING NOT NULL,
+    station_name       STRING,
+    county_name        STRING,
+    county_code        STRING,
+    town_name          STRING,
+    town_code          STRING,
+    station_altitude   FLOAT64,
+    station_latitude   FLOAT64,
+    station_longitude  FLOAT64,
+    first_observed_at  TIMESTAMP,
+    last_observed_at   TIMESTAMP
+  )
+  OPTIONS (description = 'Station metadata as carried by the O-A0003-001 observation files (GeoInfo). One row per station_id, attributes from the latest observation loaded. Maintained by infra/bq/daily_load.sql.');
+""", project_id, dataset);
+
+EXECUTE IMMEDIATE FORMAT("""
+  MERGE `%s.%s.observation_stations` AS target
+  USING (
+    SELECT
+      station.StationId                                   AS station_id,
+      ARRAY_AGG(STRUCT(
+        station.StationName             AS station_name,
+        station.GeoInfo.CountyName      AS county_name,
+        station.GeoInfo.CountyCode      AS county_code,
+        station.GeoInfo.TownName        AS town_name,
+        station.GeoInfo.TownCode        AS town_code,
+        station.GeoInfo.StationAltitude AS station_altitude,
+        (SELECT c.StationLatitude  FROM UNNEST(station.GeoInfo.Coordinates) c
+          WHERE c.CoordinateName = 'WGS84' LIMIT 1) AS station_latitude,
+        (SELECT c.StationLongitude FROM UNNEST(station.GeoInfo.Coordinates) c
+          WHERE c.CoordinateName = 'WGS84' LIMIT 1) AS station_longitude
+      ) ORDER BY station.ObsTime.DateTime DESC LIMIT 1)[OFFSET(0)] AS latest,
+      MIN(station.ObsTime.DateTime)                       AS first_observed_at,
+      MAX(station.ObsTime.DateTime)                       AS last_observed_at
+    FROM `%s.%s.observations_daily_staging`,
+    UNNEST(records.Station) AS station
+    WHERE station.StationId IS NOT NULL
+      AND station.ObsTime.DateTime IS NOT NULL
+    GROUP BY station.StationId
+  ) AS source
+  ON target.station_id = source.station_id
+  WHEN MATCHED AND source.last_observed_at >= target.last_observed_at THEN UPDATE SET
+    station_name      = source.latest.station_name,
+    county_name       = source.latest.county_name,
+    county_code       = source.latest.county_code,
+    town_name         = source.latest.town_name,
+    town_code         = source.latest.town_code,
+    station_altitude  = source.latest.station_altitude,
+    station_latitude  = source.latest.station_latitude,
+    station_longitude = source.latest.station_longitude,
+    first_observed_at = LEAST(target.first_observed_at, source.first_observed_at),
+    last_observed_at  = source.last_observed_at
+  WHEN MATCHED THEN UPDATE SET
+    first_observed_at = LEAST(target.first_observed_at, source.first_observed_at)
+  WHEN NOT MATCHED THEN INSERT (
+    station_id, station_name, county_name, county_code, town_name, town_code,
+    station_altitude, station_latitude, station_longitude,
+    first_observed_at, last_observed_at
+  ) VALUES (
+    source.station_id, source.latest.station_name, source.latest.county_name,
+    source.latest.county_code, source.latest.town_name, source.latest.town_code,
+    source.latest.station_altitude, source.latest.station_latitude,
+    source.latest.station_longitude, source.first_observed_at, source.last_observed_at
+  );
+""", project_id, dataset, project_id, dataset);
+
+-- ----------------------------------------------------------------------------
+-- 3. Drop the daily staging table — it is a build artifact, not data.
 -- ----------------------------------------------------------------------------
 EXECUTE IMMEDIATE FORMAT("""
   DROP TABLE IF EXISTS `%s.%s.observations_daily_staging`;
