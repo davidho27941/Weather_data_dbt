@@ -4,9 +4,13 @@ models:
   # --------------- dimensions ---------------
   - name: dim_stations
     description: |
-      Station dimension for ML feature joins. Combines CWA weather stations
-      and agricultural rain-fall stations into a single dimension. CWA wins
-      on station_id collision.
+      Station dimension for ML feature joins. Combines three sources into
+      one row per station_id, in this priority: the CWA station list, the
+      agricultural rain-fall station list, and the station metadata carried
+      by the observation files (`station_source = 'observations'`, for
+      stations neither list covers). Where the winning source has no
+      coordinates, altitude, county or town, the value from the observation
+      files is used.
     columns:
       - name: station_id
         description: CWA or rain-fall station ID (alphanumeric).
@@ -21,7 +25,7 @@ models:
         tests:
           - accepted_values:
               arguments:
-                values: ['cwa', 'rain_fall']
+                values: ['cwa', 'rain_fall', 'observations']
 
   # --------------- 10-minute fact ---------------
   - name: fct_measurements_10min

@@ -18,8 +18,10 @@ models:
 
   - name: int_stations__unioned
     description: |
-      Union of CWA weather stations and agricultural rain-fall stations,
-      with origin tracking. One row per station_id (CWA wins on collision).
+      Union of CWA weather stations, agricultural rain-fall stations and
+      the stations seen in the observation files, with origin tracking. One
+      row per station_id (priority: CWA, rain-fall, observations). Geography
+      left empty by the winning source is filled from the observation files.
       Feeds dim_stations.
     columns:
       - name: station_id
@@ -28,7 +30,7 @@ models:
         tests:
           - accepted_values:
               arguments:
-                values: ['cwa', 'rain_fall']
+                values: ['cwa', 'rain_fall', 'observations']
       - name: station_type
         tests:
           - not_null
