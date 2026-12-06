@@ -350,7 +350,9 @@ the total derived from O-A0003-001 only. If daily values from another source
 basis value; nothing here is overwritten. The flagged rows are the ones such
 a source is most needed for.
 
-Full table, 204,181 station-days, rain:
+Full table, 204,181 station-days, rain (dev build of 2026-12-06; it
+includes 355 flagged rows for the current day, which change once the next
+day's 00:00 sample is loaded):
 
 | Basis | Lower bound | Station-days |
 |---|---|---|
@@ -359,9 +361,25 @@ Full table, 204,181 station-days, rain:
 | `api_day_max` | yes | 3,417 |
 | no total | | 6,568 |
 
-Most flagged rows fall on seven dates when every station lost the end of
-the day (2024-10-10, 2025-03-25, 2025-05-30, 2025-06-11, 2026-03-06,
-2026-06-01, and the current day until its midnight sample is loaded).
+Of the 3,417 flagged rows, 2,079 fall on seven dates when every station
+lost the end of the day (2024-10-10, 2025-03-25, 2025-05-30, 2025-06-11,
+2026-03-06, 2026-06-01, and the current day). In 2,094 the station stopped
+reporting before 23:50; in 1,323 the station kept reporting but the rain
+reading was a missing code. 884 have a non-zero total.
+
+Checked against CODiS daily rain for the 31 manned stations (7 months):
+
+| | Station-days | Total as share of CODiS | Within 0.5 mm |
+|---|---|---|---|
+| `api_end_of_day` | 4,904 | 100.0% | 99.7% |
+| `api_day_max`, not flagged | 400 | 98.7% | 99.8% |
+| Flagged lower bound | 39 | 55.4% | 79.5% |
+
+Limits of the flag: it is only checked against CODiS for manned stations.
+Seven unflagged `api_end_of_day` days are still more than 0.5 mm short of
+CODiS (largest 24.5 mm, `466881` on 2025-09-04). A day whose 00:00 value had
+already been reset and whose late observations are missing is not flagged
+(3 station-days).
 
 ### -990 in the precipitation field
 
@@ -372,9 +390,10 @@ only `X`, `T`, `-99` and `-98` for this field; `-990` is not in it, and the
 documented trace code `T` does not occur once in this dataset.
 
 Observed behaviour (full table): the row before a `-990` is never a
-positive value; it is `0` or `-990`. The row after is `-990`, a small
+positive value; it is `0`, `-990`, or a missing code (468 cases). The row after is `-990`, a small
 positive value (2,537 of 3,026 are 0.5 mm or less), rarely `0`. No day has
-a positive value followed later by `-990`. Against CODiS daily values for
+a positive value followed later by `-990`, and no day with a non-zero total
+has `-990` at the next 00:00. Against CODiS daily values for
 the manned stations, days with `-990` and no measured rain are recorded as
 trace on 834, as 0 on 465 and as a positive amount on 26 (36.1 mm in all,
 mostly days with missed observations). So it behaves like "no measurable
