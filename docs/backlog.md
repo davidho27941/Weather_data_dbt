@@ -67,7 +67,8 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - [x] 2026-12-05：PR #12 合併（載入器在容器內算不出日期、空轉卻回報成功的修正），image `218f4bae8904`；手動執行 `bronze-daily-load-lsw86` 載入 12-03、12-04 成功
 - [x] 2026-12-05：手動執行 `dbt-hourly-freshness-n244j` 通過；dbt docs 重新發布成功
 - [x] 2026-12-05：三個排程皆已 `resume`（ENABLED）
-- [ ] 確認排程自行觸發成功：bronze 2026-12-06 02:00、dbt 每週建置 2026-12-07（一）02:30（皆台北時間）
+- [x] 2026-12-06：bronze 排程首次自行觸發成功（02:00 台北時間，執行 `bronze-daily-load-nw9c7`）
+- [ ] 確認 dbt 每週建置排程自行觸發成功：2026-12-07（一）02:30（台北時間）
 - 完成條件：三個排程 ENABLED，各自最近一次執行成功，`dbt source freshness` 不再 ERROR。
 - 相依：建議在任務 4 合併後再做，否則 weekly build 會再次因 `accepted_range` 失敗。
 
@@ -85,7 +86,7 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 
 ---
 
-### 6b. 原始檔每月封存到備份 bucket（issue #20，2026-12-06）
+### 6b. 原始檔每月封存到備份 bucket（issue #20，2026-12-06 完成並關閉）
 - 目的：`gs://side-project-weather-data` 是原始資料唯一副本、沒有版本控管；每月把小檔打包成一個 Parquet 存到另一個地區的備份 bucket。
 - [x] 2026-12-06：封存 Job（`infra/archive/`）、還原工具、Terraform（備份 bucket、服務帳號、Job、排程、告警涵蓋）、CI/CD、runbook §8
 - [x] 2026-12-06：以真實的 2026-11 整月做本機 dry run：4,309 個檔、1.94 GiB → 29.8 MiB（67 倍），記憶體峰值 340 MB；BigQuery 可載入並解析 payload；還原 2026-11-19 的 142 個檔與原檔逐位元組相同
@@ -95,7 +96,7 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - [x] 2026-12-06：BigQuery 以 hive 分區外部表讀備份 bucket 成功（`year`、`month` 自動成為欄位，4,309 列、payload 可解析）
 - [x] 2026-12-06：回補時讀取了 Archive 25,307、Coldline 25,335、Nearline 3,068 個來源檔，皆正常
 - [ ] 2027-01-03 10:00（台北）排程首次自行觸發，封存 2026-12；確認成功
-- 未決：是否包含 `weather_station/`、`rain_fall/`；封存後小檔是否設期限刪除
+- 未決（issue #20 關閉時留下，要做再另開 issue）：是否封存 `weather_station/`、`rain_fall/`（約 10 MB，目前仍只有來源 bucket 一份）；封存後小檔是否設期限刪除
 
 ## P2 — 爬蟲健壯性
 
@@ -150,6 +151,7 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 ### 12. 升級到 dbt v2（2026-12-05 評估）
 - 現況：dbt 專案本身不需修改即可在 v2 建置；要改的都在外圍。
 - [x] 2026-12-05：升到 dbt-core / dbt-bigquery 1.12，CI 加上 `dbt parse --use-v2-parser`（PR #17）
+- [x] 2026-12-06：1.12 的 image 首次在正式環境建置（手動執行 `dbt-weekly-build-sr5zp`，增量）：dbt 1.12.8，PASS=73 WARN=5 ERROR=0。同時手動載入 2026-12-05、12-06 兩個 bronze 資料夾，marts 更新到 2026-12-06 04:10 UTC
 - [x] 2026-12-05：dbt 2.0.14 在 `--target dev` 實跑 `build --full-refresh` 成功（78 項：72 通過、6 警告，1 分 12 秒）。與正式環境（v1 建置）比對：10 分鐘事實表、intermediate、維度表內容完全相同；四個彙總表列數相同，浮點欄位最大差 1e-12。分區、clustering、欄位描述皆一致。profile 的 `priority` / `job_retries` / `job_execution_timeout_seconds` 被接受。
 - 實跑確認會壞的地方：
   - [ ] `--no-use-colors` 在 v2 只剩警告（dbt1700），改用環境變數 `NO_COLOR=1`（`entrypoint.sh`、兩個 workflow）
