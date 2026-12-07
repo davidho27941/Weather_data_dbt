@@ -89,6 +89,7 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
   - 部署注意：`int_measurements__cleaned` 是增量表，日後再加欄位時同樣要完整重建；測試 `previous_day_total_populated` 會在未重建時失敗並擋住下游。
 - [x] 2026-12-06：`stg_observations.sql` 註解與日照欄位描述裡「API 比 CODiS 高」的說法已更正（PR #32）。
 - [ ] 每小時彙總仍用 window 加總，會偏低（描述已註明）。要改的話是「本小時最後一筆累積值減上一小時最後一筆」，跨午夜與缺測需另外處理。
+  - 2026-12-07 使用者決定：比照日、週、月表改用累積值。做法待確認後動工。
 - [x] 2026-12-06：標示日總量的來源與可信度（PR #34，使用者決定依量測項目分開）。正式環境完整重建成功（`dbt-weekly-build-wwdct`，PASS=114 WARN=5 ERROR=0）。
   - 日表：`measure_date`（DATE）；雨量與日照各有 `*_total_basis`（`api_end_of_day`／`api_day_max`）、`*_last_valid_at`、`*_total_is_lower_bound`。
     週表、月表：`days_observed`、`precipitation_days_lower_bound`、`sunshine_days_lower_bound`。數值本身不改、不設成空值。
@@ -117,7 +118,7 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
     估算：每日值全部歷史約 6,800 次請求；每小時值補缺口約 33,000 次、全部歷史約 200,000 次。本資料集 375 站中 CODiS 有收錄的是 242 站，其餘 133 站無法驗證或補充。
     可沿用使用者的 `CODiS_Crawler` repo（httpx 打同一個端點，目前只抓每小時、沒有節流與重試、輸出本機 CSV）。
     CODiS 是網站端點，使用條款尚未確認；一次性對帳影響小，做成定期排程或把 CODiS 的值放進對外分享的檔案前應先確認。
-  - [ ] 待決定：程式放在 `CODiS_Crawler` repo 還是現有的天氣爬蟲
+  - [x] 2026-12-07 使用者決定：交叉驗證的程式放在現有的天氣爬蟲（weather_crawler，即目前的 Cloud Run 服務），不另放 `CODiS_Crawler` repo。尚未動工。
   - [ ] 待決定：回補，或不回補並在 `_models.yml` 明示缺口
 - [x] 2026-12-06：缺口內 10 分鐘、每小時、每日表皆 0 列，沒有全 NULL 的假日列。
   跨缺口邊緣的桶有列且除 `observation_count` 外看不出異常：日 2026-06-01（65 筆）、2026-10-15（1 筆）；週 06-01 那週（65）、10-12 那週（425）；
@@ -138,7 +139,7 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - [ ] 雨量站清單有分頁，爬蟲只存了前 1,000 筆。
 - [ ] `rain_fall_stations` 的 bronze 站碼欄位是 INT64，12 站的代碼少了前導零。
 - [ ] 還有 2 站沒有座標（`C2H9W `、`CAN030`），原始檔不在 bucket 裡。
-- [ ] 待決定：CODiS 列為 `agr` 的 6 個 `CA` 開頭測站目前標為農業站；使用者曾說「CA 就標記為其他」，是否連這 6 站一起改尚未確認。
+- [x] 2026-12-07 使用者決定：站別以 CODiS 為準。CODiS 列為 `agr` 的 6 個 `CA` 開頭測站維持農業站，不改；CODiS 沒有收錄的 `CA` 站維持「其他」。
 
 ---
 
@@ -193,7 +194,8 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
   - 限制二（既有行為，與修訂檔無關）：原檔雨量 `2.0` 在 bronze 與 mart 的 `_raw` 欄位存成 `2`，因每日載入自動判斷型別後再轉回字串；數值相同、字面不同。
     2026-12-06 已修正（PR #28，見任務 5c）。
 - 2026-12-06 期中檢查：2026-12-05 08:40 至 2026-12-06 05:50 UTC 的 128 個觀測時間全部都有（128/128）。整天的檢查待 12-07 08:00（台北）後進行。
-- [ ] 上線 24 小時後檢查每日不同 `ObsTime` 數是否回到 140 以上；第 8 分仍抓不到的話再加密排程（CWA 實際發布時刻尚未量測）
+- [x] 2026-12-07：上線後第一個完整的一天（臺灣時間 2026-12-06）有 144 個不同觀測時間（144/144）；切換當天 12-05 為 142。已回到 140 以上，排程不需再加密。
+  同日 02:30（台北）的 dbt 每週排程自行觸發並成功（`dbt-weekly-build-blmmm`，PASS=114 WARN=5 ERROR=0），是 PR #32、#34 後第一次增量執行。
 
 ---
 
