@@ -161,3 +161,40 @@ models:
         tests: [not_null]
       - name: has_uv_sensor
         tests: [not_null]
+
+  - name: int_measurements__hourly_totals
+    description: |
+      Hourly precipitation and sunshine amounts from differences of CWA's
+      daily cumulative, one row per (station_id, hour) with at least one
+      observation. The source of `precipitation_sum` and
+      `sunshine_duration_sum` in the hourly fact.
+
+      amount = running maximum of the cumulative within the Taipei day, minus
+      its value before the hour; the hour holding the 00:00 sample also gets
+      the previous day's last ten minutes (`*_carried_in`, from
+      int_measurements__daily_totals). `*_sum_spans_gap` is true when the
+      amount covers more than 60 minutes.
+    columns:
+      - name: station_id
+        tests: [not_null]
+      - name: measure_at
+        description: Start of the hour (UTC).
+        tests: [not_null]
+      - name: precipitation_sum
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: precipitation_carried_in
+        description: Rain (mm) of the previous Taipei day's last ten minutes, on the hour holding the 00:00 sample. NULL elsewhere.
+      - name: precipitation_measured_from
+        description: The reading the amount is measured from; no earlier than Taipei midnight unless a carry is present.
+      - name: sunshine_duration_sum
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, measure_at]

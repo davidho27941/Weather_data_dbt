@@ -21,23 +21,19 @@
    `sunshine_duration_10min_window`. Never SUM the cumulative column itself:
    that adds running totals to running totals.
 
-   Two ways to get a bucket total, chosen by `include_window_totals`:
+   The macro therefore emits NO bucket total. Summing the window columns
+   understates: a window is NULL after any missing or sentinel observation,
+   so that interval's amount is lost. Each model takes `precipitation_sum`
+   and `sunshine_duration_sum` from CWA's own cumulative instead:
 
-     true  (hourly)  the macro emits `precipitation_sum` and
-                     `sunshine_duration_sum` as SUM of the window columns.
-                     This UNDERSTATES: a window is NULL after any missing or
-                     sentinel observation, so that interval's amount is lost.
-     false (daily, weekly, monthly)  the macro does NOT emit the two `_sum`
-                     columns. The model takes them from
-                     int_measurements__daily_totals, which uses CWA's own
-                     daily cumulative and agrees with CODiS.
+     hourly                  int_measurements__hourly_totals
+     daily, weekly, monthly  int_measurements__daily_totals
 
    `precipitation_max`, `precipitation_obs_count` and `sunshine_obs_count`
-   always describe the 10-min window column, in every grain.
+   describe the 10-min window column, in every grain.
 
    Arguments:
-     table_alias            the table alias the columns come from (default 'm').
-     include_window_totals  emit the window-sum `_sum` columns (default true).
+     table_alias  the table alias the columns come from (default 'm').
 
    Usage:
        SELECT
@@ -47,7 +43,7 @@
        FROM {{ ref('int_measurements__cleaned') }} m
        GROUP BY 1, 2
 ---------------------------------------------------------------------------- #}
-{% macro measurement_aggregates(table_alias='m', include_window_totals=true) -%}
+{% macro measurement_aggregates(table_alias='m') -%}
     -- temperature
     avg({{ table_alias }}.air_temperature)        as air_temperature_avg,
     max({{ table_alias }}.air_temperature)        as air_temperature_max,
@@ -71,22 +67,12 @@
     max({{ table_alias }}.wind_speed)             as wind_speed_max,
     max({{ table_alias }}.peak_gust_speed)        as peak_gust_speed_max,
 
-    -- precipitation: derived 10-min window column (per ADR-004). The window
-    -- SUM understates when observations are missing; daily and coarser
-    -- grains pass include_window_totals=false and take the total from
-    -- int_measurements__daily_totals instead.
-    {% if include_window_totals -%}
-    sum({{ table_alias }}.precipitation_10min_window)          as precipitation_sum,
-    {% endif -%}
+    -- precipitation: derived 10-min window column (per ADR-004). No SUM
+    -- here; see "Totals" above.
     max({{ table_alias }}.precipitation_10min_window)          as precipitation_max,
     countif({{ table_alias }}.precipitation_10min_window is not null) as precipitation_obs_count,
 
-    -- sunshine: same treatment as precipitation.
-    -- Unit is HOURS (CWA O-A0003-001 reports sunshine duration in hours);
-    -- the prior `_sec` suffix was a pre-existing misnaming, fixed in PR #11.
-    {% if include_window_totals -%}
-    sum({{ table_alias }}.sunshine_duration_10min_window)      as sunshine_duration_sum,
-    {% endif -%}
+    -- sunshine: same treatment as precipitation. Unit is HOURS.
     countif({{ table_alias }}.sunshine_duration_10min_window is not null) as sunshine_obs_count,
 
     -- uv (peak intensity during the bucket)

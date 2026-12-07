@@ -16,6 +16,10 @@
     floor(measure_at, hour)). Each numeric field has avg/max/min plus
     observation counts so consumers can detect partial buckets.
 
+    precipitation_sum and sunshine_duration_sum come from
+    int_measurements__hourly_totals (differences of CWA's daily cumulative),
+    not from summing the 10-minute windows. See that model and ADR-004.
+
     Re-scans the last `measurements_lookback_days` of source data on each
     incremental run; MERGEs the resulting buckets so partial hours from
     the previous run get overwritten with the now-complete data.
@@ -43,6 +47,19 @@ bucketed as (
 
 stations as (
     select * from {{ ref('dim_stations') }}
+),
+
+-- int_measurements__hourly_totals is a full table keyed on the same
+-- (station_id, hour); the join restricts it to the buckets rebuilt here.
+totals as (
+    select
+        station_id,
+        measure_at,
+        precipitation_sum,
+        precipitation_sum_spans_gap,
+        sunshine_duration_sum,
+        sunshine_duration_sum_spans_gap
+    from {{ ref('int_measurements__hourly_totals') }}
 )
 
 select
@@ -63,9 +80,12 @@ select
     b.air_pressure_avg, b.air_pressure_max, b.air_pressure_min, b.air_pressure_obs_count,
     b.relative_humidity_avg, b.relative_humidity_max, b.relative_humidity_min, b.relative_humidity_obs_count,
     b.wind_speed_avg, b.wind_speed_max, b.peak_gust_speed_max,
-    b.precipitation_sum, b.precipitation_max, b.precipitation_obs_count,
-    b.sunshine_duration_sum, b.sunshine_obs_count,
+    t.precipitation_sum, t.precipitation_sum_spans_gap, b.precipitation_max, b.precipitation_obs_count,
+    t.sunshine_duration_sum, t.sunshine_duration_sum_spans_gap, b.sunshine_obs_count,
     b.uv_index_max,
     b.observation_count
 from bucketed b
 left join stations s using (station_id)
+left join totals t
+    on t.station_id = b.station_id
+   and t.measure_at = b.measure_at

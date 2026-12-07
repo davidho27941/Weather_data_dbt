@@ -70,8 +70,8 @@ models:
       any missing or sentinel observation, so the sum understates (by a few
       percent on complete days, by most of the day's rain when a wet day
       has missed crawls). For a daily total use fct_measurements_daily, or
-      the day's last / maximum `*_daily_cumulative`. Only the hourly rollup
-      still sums the window column.
+      the day's last / maximum `*_daily_cumulative`. No rollup sums the
+      window column; the hourly fact uses differences of the cumulative.
 
       `has_*_sensor` flags distinguish "field not measured at this station"
       (NULL because the station does not have that sensor) from
@@ -382,18 +382,40 @@ models:
                 inclusive: true
       - name: precipitation_sum
         description: |
-          Rainfall (mm) in the hour: SUM of `precipitation_10min_window`.
-          UNDERSTATES when observations are missing, because a window value
-          is NULL after any missing or sentinel observation. For daily or
-          coarser totals use the daily, weekly or monthly fact.
+          Rainfall (mm) attributed to the hour, from differences of CWA's
+          daily cumulative (`int_measurements__hourly_totals`), not from
+          summing `precipitation_10min_window`. The bucket holds the samples
+          H:00 to H:50, so the amount covers (H-1):50 to H:50, ten minutes
+          off a clock hour. The hour holding the Taipei 00:00 sample also
+          receives the previous day's last ten minutes, so per Taipei day the
+          hourly amounts differ from the daily fact by that carry; over a
+          station's history they add up to the same total. NULL when the hour
+          has no valid cumulative (missing or `-990` readings only).
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: precipitation_sum_spans_gap
+        description: |
+          True when `precipitation_sum` covers more than 60 minutes: earlier
+          readings were missing, so rain from before this hour is included in
+          it. The amount is real but its timing is not. NULL when the amount
+          is NULL. Readings count by `precipitation_status` (`-990` counts as
+          a reading).
       - name: precipitation_max
         description: Largest 10-min rainfall (mm) in the bucket, from `precipitation_10min_window`.
       - name: precipitation_obs_count
         description: Number of non-NULL `precipitation_10min_window` values in the bucket. Describes the window column, not `precipitation_sum`.
       - name: sunshine_duration_sum
         description: |
-          Sunshine (hours) in the hour: SUM of `sunshine_duration_10min_window`.
-          Same understatement as `precipitation_sum`.
+          Sunshine (hours) attributed to the hour, derived the same way as
+          `precipitation_sum`.
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: sunshine_duration_sum_spans_gap
+        description: Same as `precipitation_sum_spans_gap`, for sunshine. A reading is a non-NULL cleaned value.
       - name: sunshine_obs_count
         description: Number of non-NULL `sunshine_duration_10min_window` values in the bucket. Describes the window column, not `sunshine_duration_sum`.
     data_tests:
