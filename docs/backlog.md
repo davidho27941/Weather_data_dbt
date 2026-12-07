@@ -89,7 +89,12 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
   - 部署注意：`int_measurements__cleaned` 是增量表，日後再加欄位時同樣要完整重建；測試 `previous_day_total_populated` 會在未重建時失敗並擋住下游。
 - [x] 2026-12-06：`stg_observations.sql` 註解與日照欄位描述裡「API 比 CODiS 高」的說法已更正（PR #32）。
 - [ ] 每小時彙總仍用 window 加總，會偏低（描述已註明）。要改的話是「本小時最後一筆累積值減上一小時最後一筆」，跨午夜與缺測需另外處理。
-  - 2026-12-07 使用者決定：比照日、週、月表改用累積值。做法待確認後動工。
+  - 2026-12-07 使用者決定：比照日、週、月表改用累積值。
+  - [~] 2026-12-07：PR #37。新模型 `int_measurements__hourly_totals`：當日累積值的累計最大值相減，含 00:00 那筆的小時另加前一天最後 10 分鐘；
+    新增 `*_sum_spans_gap`（數值涵蓋超過 60 分鐘）。開發環境全歷史：雨量 876,554 → 998,727 mm、日照 93,498 → 100,449 h；
+    375 站加總與日表相等。單日不等於日總量（前一天最後 10 分鐘跨到隔天第一個小時）：204,544 個站日中 8,618 個不同，236 個差超過 5 mm。
+    雨量 61,985 個小時被標示（1.3%，占雨量 5.9%）。CODiS 每小時值抽查 4 個完整大雨站日，日加總差 0.6% 以內。
+    未核對：被標示的小時與日照對 CODiS 每小時值。合併後需完整重建（測試 `hourly_totals_from_cumulative` 會在未重建時失敗）。
 - [x] 2026-12-06：標示日總量的來源與可信度（PR #34，使用者決定依量測項目分開）。正式環境完整重建成功（`dbt-weekly-build-wwdct`，PASS=114 WARN=5 ERROR=0）。
   - 日表：`measure_date`（DATE）；雨量與日照各有 `*_total_basis`（`api_end_of_day`／`api_day_max`）、`*_last_valid_at`、`*_total_is_lower_bound`。
     週表、月表：`days_observed`、`precipitation_days_lower_bound`、`sunshine_days_lower_bound`。數值本身不改、不設成空值。
