@@ -38,7 +38,7 @@ bucketed as (
         -- TIMESTAMP_TRUNC with a timezone returns a TIMESTAMP at the local
         -- midnight (here Taipei). No outer wrapping needed.
         timestamp_trunc(measure_at, day, 'Asia/Taipei') as measure_at,
-        {{ measurement_aggregates('measurements', include_window_totals=false) }}
+        {{ measurement_aggregates('measurements') }}
     from measurements
     group by station_id, timestamp_trunc(measure_at, day, 'Asia/Taipei')
 ),

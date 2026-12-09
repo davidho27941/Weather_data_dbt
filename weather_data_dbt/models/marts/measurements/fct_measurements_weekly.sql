@@ -34,7 +34,7 @@ bucketed as (
         -- Week starts Monday in Asia/Taipei. TIMESTAMP_TRUNC with timezone
         -- already returns the correct TIMESTAMP at the Taipei week-start.
         timestamp_trunc(measure_at, week(monday), 'Asia/Taipei') as measure_at,
-        {{ measurement_aggregates('measurements', include_window_totals=false) }}
+        {{ measurement_aggregates('measurements') }}
     from measurements
     group by station_id, timestamp_trunc(measure_at, week(monday), 'Asia/Taipei')
 ),

@@ -219,7 +219,7 @@ Tests in `_models.yml` are rebased onto the derived columns:
 
 Rollup facts switch from `SUM(precipitation_daily_cumulative)` to `SUM(precipitation_10min_window)` — the only correct way to total precipitation across a bucket. `SUM(sunshine_duration_10min_window)` likewise.
 
-> Superseded for the daily, weekly and monthly facts by the "Amendment (2026-12-06)" below. Summing the cumulative is still wrong; summing the windows turned out to lose too much. Only the hourly fact still sums the windows.
+> Superseded for the daily, weekly and monthly facts by the "Amendment (2026-12-06)" below. Summing the cumulative is still wrong; summing the windows turned out to lose too much. The hourly fact followed on 2026-12-07 (third amendment).
 
 ## Alternatives considered
 
@@ -266,7 +266,8 @@ cumulative to 0 on that row, so it now also keeps the value it replaced, in
 (NULL on every other row; not exposed in `fct_measurements_10min`). Weekly
 and monthly sum the daily totals. Column names are unchanged.
 `precipitation_max` and the `*_obs_count` columns still describe the window
-column. `fct_measurements_hourly` is unchanged and still sums the windows.
+column. `fct_measurements_hourly` was unchanged at this point; see the
+third amendment.
 
 Why: the window sum loses every interval that follows a missing or sentinel
 observation, and the loss is concentrated on wet days with missed crawls.
@@ -421,6 +422,69 @@ Operational note: `int_measurements__cleaned`, `fct_measurements_10min` and
 `precipitation_status_populated` fails and `dbt build` skips everything
 downstream of `int_measurements__cleaned`, the 10-minute fact included
 (exercised in dev: 1 error, 77 skipped).
+
+## Amendment (2026-12-07): hourly totals use the cumulative
+
+`fct_measurements_hourly.precipitation_sum` and `sunshine_duration_sum` no
+longer sum the 10-minute windows. They come from a new model,
+`int_measurements__hourly_totals`. No rollup sums the windows any more, and
+the `measurement_aggregates` macro no longer emits a total.
+
+Rule, per station and Taipei day:
+
+    amount(H) = running maximum of the cumulative through H
+                - running maximum before H        (0 for the first hour)
+                + carry                            (hour of the 00:00 sample only)
+
+- The bucket for H holds the samples H:00 to H:50, so the amount covers
+  (H-1):50 to H:50, as the window sum did. It is ten minutes off a clock
+  hour and off CODiS, whose hour labelled H+1 covers H:00 to (H+1):00.
+- The running maximum is used because the cleaned cumulative occasionally
+  drops within a day. Amounts are never negative and a day's amounts add up
+  to the day maximum.
+- The carry is the previous day's last ten minutes: the 00:00 value minus
+  the previous day's maximum, read from `int_measurements__daily_totals`.
+  It goes to the hour holding the 00:00 sample, which is in the next Taipei
+  day. So per day the hourly amounts are not the daily total:
+
+      sum(hours of D) = total(D) - carry out of D + carry into D
+
+  Over a station's history they are equal.
+- An hour with only `-990` or missing readings has a NULL amount.
+
+New columns `precipitation_sum_spans_gap` and
+`sunshine_duration_sum_spans_gap`: true when the amount covers more than 60
+minutes because earlier readings were missing. The rain is real; its timing
+is not. Readings count by `precipitation_status` (`-990` counts), as for the
+daily lower-bound flag.
+
+Measured on the full history (dev target, 2026-12-07):
+
+| | Window sum (before) | From cumulative |
+|---|---|---|
+| Rain, all hours | 876,554 mm | 998,727 mm |
+| Sunshine, all hours | 93,498 h | 100,449 h |
+
+- Equal to the daily fact for all 375 stations, rain and sunshine. The
+  per-day identity above holds on all 204,544 station-days. 8,618
+  station-days differ from the daily total because of the carry, 236 of them
+  by more than 5 mm (the previous day's late observations were missed, so the
+  carry is large).
+- 61,985 rain hours are flagged (1.3% of hours with an amount), holding
+  58,556 mm (5.9% of the rain). Sunshine: 5,255 hours, 2,235 h.
+- `467441` on 2025-06-13: 186.5 mm lands in the 14:00 hour, flagged; the
+  station had no valid reading from midnight until then.
+- Against CODiS hourly rain on four complete wet station-days (`466910` and
+  `466930` 2025-10-21, `467540` 2025-07-10, `466940` 2024-10-03; 24 hours
+  each, none flagged): day sums within 0.6% of CODiS (window sum: 0.6 to
+  2.0% low). Single hours differ by up to 13 mm in both versions, which is
+  the ten-minute offset in heavy rain.
+
+Not checked: flagged hours against CODiS; sunshine against CODiS hourly.
+
+Deploying needs `--full-refresh`: the hourly fact is incremental, and rows
+outside the lookback would keep the window sums under the same column names.
+The test `hourly_totals_from_cumulative` fails until then.
 
 ## References
 
