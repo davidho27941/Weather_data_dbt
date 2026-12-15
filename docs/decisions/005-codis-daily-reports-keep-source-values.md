@@ -2,9 +2,9 @@
 
 ## Status
 
-Accepted for points 1 to 7 and 9 (project owner, 2026-12-15).
+Accepted
 
-Points 8 and 10, and the dependency described under "Not decided", were worked out while building and are **proposed**: they have not been confirmed by the project owner. Point 8 replaces a rule the owner had approved.
+Points 1 to 7 were accepted by the project owner on 2026-12-15 before the build. Points 8 to 10 were settled the same day, after the build showed what the first versions of them would do; the choices put to the owner and the figures behind them are given with each point.
 
 ## Date
 
@@ -140,47 +140,61 @@ The range 0 to 24 and the name suggest "number of hours of the day without a val
 
 7. **Rain duration is kept in staging.** It takes no part in the cross-check, since only `cwb` stations report it.
 
-8. **(Proposed) The companion field does not gate the comparison.** The comparison with the API covers every day where both sources have a value, and the flag is carried alongside so that results can be split by it. This replaces point 4 of the first proposal ("compare only days whose flag is 0"), which the owner had approved before the per-station scan; the evidence above does not support it.
+8. **CODiS's flag excludes a day from the rain comparison, and not from the sunshine comparison.** The first proposal compared only days whose flag is 0, for both measures. Measured on the built tables, at the tolerances of the 2026-12-06 reconciliation (0.5 mm, 0.1 hour):
 
-9. **CODiS values go into columns of their own.** In `int_measurements__daily_totals` they are added as `codis_*` columns. The API-derived totals and their `*_total_basis` are not changed, as ADR-004's second amendment of 2026-12-06 already planned.
+   | | Flag 0 | Flag above 0 |
+   |---|---|---|
+   | Rain: comparable station-days | 108,777 | 5,903 |
+   | Rain: share that disagree | 0.16% | 3.4% |
+   | Sunshine: comparable station-days | 6,127 | 14,816 |
+   | Sunshine: share that disagree | 7.2% | 7.2% |
 
-10. **(Proposed) What "agrees" means.** `int_measurements__daily_totals` has, per measure, `<measure>_codis_difference` (API total minus CODiS value) and `<measure>_agrees_with_codis`:
+   For rain the flag carries information: 5% of the days hold 202 of the 382 disagreements, which points to hours missing on CODiS's side. For sunshine it carries none, and excluding flagged days would drop 71% of the comparison. The owner chose between comparing everything, excluding flagged days for both, and excluding them for rain only, and chose the last. A NULL flag does not exclude a day. The difference column is filled on every day, compared or not.
+
+9. **The comparison is a model of its own, and the marts do not depend on CODiS.** `int_codis__daily_comparison` has one row per station and day for which CODiS has a report: the API-derived total from `int_measurements__daily_totals`, the CODiS value with its status and flag, the difference, and whether they agree. `int_measurements__daily_totals` is not changed and does not read CODiS.
+
+   The first build added `codis_*` columns to `int_measurements__daily_totals`, as ADR-004's second amendment of 2026-12-06 had planned. That model feeds `int_measurements__hourly_totals` and the hourly, daily, weekly and monthly facts, so a CODiS code missing from the seed (which fails the build on purpose, point 6) would have stopped all five from being rebuilt. CODiS is a check on the API totals, not a source of them; the owner chose to keep a CODiS problem from reaching the marts. The cost is one more model and one join for whoever wants the comparison next to other columns. A consequence: a CODiS day with no API observation has a row here (with NULL `api_*` columns), which the first build could not show.
+
+10. **What "agrees" means.** Per measure, `<measure>_codis_difference` is the API total minus the CODiS value, and `<measure>_agrees_with_codis` is:
 
     | CODiS status | Agrees when | Otherwise |
     |---|---|---|
-    | `valid` | the two are within 0.5 mm (rain) or 0.1 hour (sunshine) | false |
+    | `valid` | the two are within 0.5 mm (rain) or 0.5 hour (sunshine) | false |
     | `trace` (rain) | the API total is at most 0.5 mm | false |
-    | any other, or no CODiS report | not compared: NULL | |
+    | any other | not compared: NULL | |
 
-    - The tolerances are those of the 2026-12-06 reconciliation (ADR-004).
-    - A trace is less than 0.1 mm, so an API total of several millimetres on a day CODiS calls a trace is a disagreement. The first proposal said a trace would never count as a difference.
-    - A day is not compared when it was not over at the time its report was fetched (`measure_date` on or after the Asia/Taipei date of `ingested_at`). CODiS's value for such a day covers part of the day.
-    - `*_total_is_lower_bound` does not exclude a day. A lower-bound total that disagrees with CODiS is what the check is meant to find.
-    - A test warns when fewer than 98% of a month's comparable station-days agree on rain, for months with at least 1,000 comparable station-days.
+    - **Rain tolerance, 0.5 mm**: that of the 2026-12-06 reconciliation (ADR-004).
+    - **Sunshine tolerance, 0.5 hour**, widened from that reconciliation's 0.1 hour. At 0.1 hour, 1,515 of 20,943 station-days disagree, and 1,350 of those differ by less than 0.5 hour. The owner chose the wider tolerance so that the flag marks the large differences; the difference column keeps the small ones.
+    - **Trace**: a trace is less than 0.1 mm, so an API total of several millimetres on such a day is a disagreement. The first proposal said a trace would never count as a difference. Of 3,197 trace days with an API total, the total is 0 on 3,168, at most 0.5 mm on 24, and more on 5.
+    - **Unfinished days**: a day is not compared when it was not over at the time its report was fetched (`measure_date` on or after the Asia/Taipei date of `ingested_at`). CODiS's value for such a day covers part of the day.
+    - **Lower bounds**: `*_total_is_lower_bound` does not exclude a day. A lower-bound total that disagrees with CODiS is what the check is meant to find.
+    - **Warning**: a test warns when fewer than 98% of a month's compared station-days agree on rain, for months with at least 1,000 of them.
 
 ## Not decided
 
-Three questions are not settled by this decision. For the first two, the option that changes nothing is in effect.
+Two questions are not settled by this decision. Until they are, the option that changes nothing is in effect.
 
 - **CODiS columns in the marts.** They stay in the intermediate layer. CODiS values were collected for internal verification; putting them in a table shared outside the project needs a separate decision.
 - **A record of empty reports.** When CODiS answers with no rows for a station and month, the crawler stores nothing, so the data cannot tell "CODiS had nothing" from "never fetched". The 1,522 such station-months of the backfill are listed in [`evidence/005/empty_reports.csv`](evidence/005/empty_reports.csv), which is the only durable record of them. Making the crawler record them is on the backlog.
-- **Whether the marts may depend on CODiS.** Point 9 puts the CODiS columns in `int_measurements__daily_totals`, which feeds `int_measurements__hourly_totals` and the hourly, daily, weekly and monthly facts. So a new CODiS code (which fails the build by design, point 6), or any other failure of `stg_codis_daily` or its tests, would stop those five models from being rebuilt until it is dealt with. A failed CODiS load does not have this effect: the load replaces `codis_daily` only after its checks pass, so the previous table stays in place. The alternative is a separate model for the comparison, which the marts do not read: the same columns, one more join for whoever uses them, and a CODiS problem then stops only the comparison. The implementation follows point 9 as approved; this consequence was not part of what was approved and is put to the owner with the pull request.
 
 ## First results
 
-Built on the development datasets on 2026-12-15, over the whole history (API observations to 2026-12-07). Status counts in `stg_codis_daily` equal the scan's counts for every measure and station type.
+Built on the development datasets on 2026-12-15 from `weather_raw.codis_daily`, over the whole history (API observations to 2026-12-07), with the rules of points 8 to 10. Status counts in `stg_codis_daily` equal the scan's counts for every measure and station type.
 
-| | Comparable station-days | Agree | Share |
+| | Compared station-days | Agree | Share |
 |---|---|---|---|
-| Rain, 署屬 stations | 20,995 | 20,872 | 99.4% |
-| Rain, 農業 stations | 93,946 | 93,688 | 99.7% |
-| Rain, all | 116,136 | 115,754 | 99.7% |
-| Sunshine, 署屬 stations | 20,943 | 19,428 | 92.8% |
+| Rain, `cwb` | 20,914 | 20,795 | 99.4% |
+| Rain, `agr` | 88,181 | 88,120 | 99.9% |
+| Rain, `auto_C0` | 1,138 | 1,138 | 100% |
+| Rain, all | 110,233 | 110,053 | 99.8% |
+| Sunshine, `cwb` | 20,943 | 20,778 | 99.2% |
 
-- By month, rain agreement is between 98.95% (2025-07) and 100%.
-- Of the 382 station-days where rain disagrees, 130 have an API total flagged as a lower bound.
-- Sunshine cannot be compared at 農業 and 自動 stations: the API-derived totals have no sunshine value for any of them (0 of 97,244 station-days at 農業 stations), although CODiS has a valid sunshine value on 57,077 of those days.
-- The rule for days that were not over when fetched could not be exercised on these datasets, which end before the fetch date.
+- By month, rain agreement is between 99.47% (2025-07) and 100%.
+- Of the 180 station-days where rain disagrees, 82 have an API total flagged as a lower bound.
+- 5,903 station-days are left out of the rain comparison because of CODiS's flag.
+- Sunshine cannot be compared at `agr` and `auto_C0` stations: the API-derived totals have no sunshine value for any of them, although CODiS has a valid sunshine value on 80,643 `agr` station-days.
+- Of the 161,575 CODiS station-days, 119,615 have API observations. The rest are mostly the 2026-06 to 2026-10 outage.
+- 208 station-days were not over when fetched (2026-12-14). The rule for them could not be exercised: the development data ends on 2026-12-07.
 
 ## Alternatives considered
 
@@ -189,7 +203,8 @@ Built on the development datasets on 2026-12-15, over the whole history (API obs
 - **One bronze row per file (station-month).** Closest to the stored object, but every reader would have to unnest the days. The day is the grain everything joins on. No information is lost by splitting: the envelope fields are repeated on each row, and the response's `code`, `message` and `metadata` are the same for every stored report (the crawler stores only successful, non-empty ones).
 - **Translate with a macro, as `cwa_string_to_float` does.** A macro keeps the rules in one place but cannot record, per code, where the meaning comes from, and it cannot be joined to. The seed is the code list as data: it can be tested, queried and shown to a reader who does not read SQL.
 - **Call every `-99.5` a fault, or call every `-99.5` "not measured".** Either would state as fact something only partly supported. Keeping CODiS's label in the status and our inference in a separate column keeps the two apart.
-- **Compare only days whose flag is 0.** Rejected on the evidence: it would discard 61% of the `cwb` sunshine days, which are known to agree with the API.
+- **Compare only days whose flag is 0, for both measures**, or **compare every day**. See point 8.
+- **CODiS columns inside `int_measurements__daily_totals`.** See point 9.
 
 ## Consequences
 
@@ -199,7 +214,7 @@ Built on the development datasets on 2026-12-15, over the whole history (API obs
   - The crawler parses and re-serialises the response before storing it (`json.loads` then `json.dumps`). Values and structure are preserved; the exact text of a number is not guaranteed (a `0.10` would be stored as `0.1`). `_raw` holds the value as stored, not CODiS's bytes.
   - A report that is fetched again overwrites its GCS object, and the bronze table is rebuilt from the objects. Earlier versions of a report are not kept.
   - Reports for the current month are partial, and nothing fetches them again yet: the monthly schedule is not built. The 2026-12 reports were fetched on 2026-12-14. Whether CODiS revises the most recent days after the fact is not known.
-  - Merging to `main` deploys: the bronze job and the dbt jobs roll onto the new image on push. `weather_raw.codis_daily` must exist before the dbt build that includes `stg_codis_daily` runs.
+  - Merging to `main` deploys: the bronze job and the dbt jobs roll onto the new image on push. `weather_raw.codis_daily` must exist before the dbt build that includes `stg_codis_daily` runs; it was created by hand on 2026-12-15 for that reason.
   - `<measure>_station_ever_valid` is computed over the reports loaded so far. A station that starts measuring an element later flips from false to true for all its rows.
   - The meanings of `-99.5` and of the companion field rest on a display routine and on inference. If CWA publishes a description, check the seed against it and write a new ADR if anything changes.
   - CWA's terms allow reuse with attribution and discourage automated retrieval. The CODiS-derived columns must name CWA as the source wherever they are documented.
@@ -216,4 +231,5 @@ Built on the development datasets on 2026-12-15, over the whole history (API obs
 - Bronze load: [`infra/bq/codis_load.sh`](../../infra/bq/codis_load.sh), [`infra/bq/codis_load.sql`](../../infra/bq/codis_load.sql)
 - Code list: [`weather_data_dbt/seeds/codis_special_values.csv`](../../weather_data_dbt/seeds/codis_special_values.csv)
 - Staging: [`weather_data_dbt/models/staging/stg_codis_daily.sql`](../../weather_data_dbt/models/staging/stg_codis_daily.sql)
+- Comparison: [`weather_data_dbt/models/intermediate/int_codis__daily_comparison.sql`](../../weather_data_dbt/models/intermediate/int_codis__daily_comparison.sql)
 - Upstream decisions: [001](001-string-typed-bronze-sentinels.md), [002](002-dual-column-raw-cleaned-staging.md), [004](004-cwa-precipitation-sunshine-are-daily-cumulative.md)

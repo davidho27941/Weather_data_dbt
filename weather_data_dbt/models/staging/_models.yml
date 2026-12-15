@@ -234,8 +234,8 @@ models:
       CODiS daily reports, one row per station and Asia/Taipei day: rain,
       rain duration and sunshine, each with the value CODiS sent, the
       cleaned value, a status and CODiS's flag (ADR-005). Used to
-      cross-check the daily totals derived from the O-A0003-001 API; joined
-      into `int_measurements__daily_totals`.
+      cross-check the daily totals derived from the O-A0003-001 API, in
+      `int_codis__daily_comparison`.
 
       Source: Central Weather Administration, CODiS
       (https://codis.cwa.gov.tw/). Bronze: `weather_raw.codis_daily`.

@@ -1,9 +1,9 @@
 {{ config(severity='warn') }}
 
 -- Months in which fewer than 98% of the comparable station-days have an API
--- rainfall total that agrees with CODiS (int_measurements__daily_totals,
+-- rainfall total that agrees with CODiS (int_codis__daily_comparison,
 -- precipitation_agrees_with_codis). Over 2024-08 to 2026-12 the lowest month
--- was 98.95% (2025-07) and most were above 99.5%, so a month below 98%
+-- was 99.47% (2025-07) and most were above 99.5%, so a month below 98%
 -- means something changed: in the crawl, in the totals, or in CODiS.
 --
 -- Months with fewer than 1,000 comparable station-days are skipped: they are
@@ -20,7 +20,7 @@ select
             / countif(precipitation_agrees_with_codis is not null),
         2
     ) as agreeing_pct
-from {{ ref('int_measurements__daily_totals') }}
+from {{ ref('int_codis__daily_comparison') }}
 group by 1
 having countif(precipitation_agrees_with_codis is not null) >= 1000
    and countif(precipitation_agrees_with_codis)
