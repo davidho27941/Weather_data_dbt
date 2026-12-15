@@ -273,7 +273,7 @@ models:
       - name: sunshine_duration_codis_difference
         description: "`api_sunshine_duration_total` minus `codis_sunshine_duration` (hours), whenever both are numbers."
       - name: sunshine_duration_agrees_with_codis
-        description: True when the API total and the CODiS value are within 0.5 hour, false when they are further apart. NULL when they are not compared - either is missing, the CODiS value is a code, or the day was not over when the report was fetched.
+        description: True when the API total and the CODiS value are within 0.1 hour, false when they are further apart. Most disagreements are small (nine in ten below 0.5 hour); `sunshine_duration_codis_difference` gives the size. NULL when they are not compared - either is missing, the CODiS value is a code, or the day was not over when the report was fetched.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:

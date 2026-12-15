@@ -159,12 +159,12 @@ The range 0 to 24 and the name suggest "number of hours of the day without a val
 
     | CODiS status | Agrees when | Otherwise |
     |---|---|---|
-    | `valid` | the two are within 0.5 mm (rain) or 0.5 hour (sunshine) | false |
+    | `valid` | the two are within 0.5 mm (rain) or 0.1 hour (sunshine) | false |
     | `trace` (rain) | the API total is at most 0.5 mm | false |
     | any other | not compared: NULL | |
 
     - **Rain tolerance, 0.5 mm**: that of the 2026-12-06 reconciliation (ADR-004).
-    - **Sunshine tolerance, 0.5 hour**, widened from that reconciliation's 0.1 hour. At 0.1 hour, 1,515 of 20,943 station-days disagree, and 1,350 of those differ by less than 0.5 hour. The owner chose the wider tolerance so that the flag marks the large differences; the difference column keeps the small ones.
+    - **Sunshine tolerance, 0.1 hour**: that of the same reconciliation, and the resolution of the values. At this tolerance 1,515 of 20,943 station-days disagree, and 1,350 of those differ by at most 0.5 hour. Widening to 0.5 hour was considered, and first chosen, so that the flag would mark only the large differences (99.2% would then agree). The owner reverted to 0.1 hour the same day: the flag states whether the two sources match at the precision they report, and the difference column gives the size.
     - **Trace**: a trace is less than 0.1 mm, so an API total of several millimetres on such a day is a disagreement. The first proposal said a trace would never count as a difference. Of 3,197 trace days with an API total, the total is 0 on 3,168, at most 0.5 mm on 24, and more on 5.
     - **Unfinished days**: a day is not compared when it was not over at the time its report was fetched (`measure_date` on or after the Asia/Taipei date of `ingested_at`). CODiS's value for such a day covers part of the day.
     - **Lower bounds**: `*_total_is_lower_bound` does not exclude a day. A lower-bound total that disagrees with CODiS is what the check is meant to find.
@@ -187,7 +187,7 @@ Built on the development datasets on 2026-12-15 from `weather_raw.codis_daily`, 
 | Rain, `agr` | 88,181 | 88,120 | 99.9% |
 | Rain, `auto_C0` | 1,138 | 1,138 | 100% |
 | Rain, all | 110,233 | 110,053 | 99.8% |
-| Sunshine, `cwb` | 20,943 | 20,778 | 99.2% |
+| Sunshine, `cwb` | 20,943 | 19,428 | 92.8% |
 
 - By month, rain agreement is between 99.47% (2025-07) and 100%.
 - Of the 180 station-days where rain disagrees, 82 have an API total flagged as a lower bound.

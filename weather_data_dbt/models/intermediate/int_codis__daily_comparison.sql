@@ -1,5 +1,5 @@
 {%- set rain_tolerance_mm = 0.5 -%}
-{%- set sunshine_tolerance_h = 0.5 -%}
+{%- set sunshine_tolerance_h = 0.1 -%}
 
 {#
     int_codis__daily_comparison
@@ -47,8 +47,9 @@
       - rain, CODiS 'valid': within 0.5 mm
       - rain, CODiS 'trace' (less than 0.1 mm): the API total is at most
         0.5 mm
-      - sunshine: within 0.5 hour. Nine in ten of the differences above
-        0.1 hour are below 0.5 hour, so a tighter tolerance flags noise.
+      - sunshine: within 0.1 hour, the resolution of the values. Nine in
+        ten of the disagreements are below 0.5 hour; use
+        sunshine_duration_codis_difference to pick out the large ones.
     The tolerances are set at the top of this file.
 #}
 
