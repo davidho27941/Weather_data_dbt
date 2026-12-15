@@ -109,6 +109,39 @@ models:
           in the total, so the true total is at least this much. False for
           `api_end_of_day` and when the last usable value is at 23:50 (at most
           the last ten minutes are missing). NULL when there is no total.
+      - name: codis_precipitation
+        description: CODiS's daily rainfall (mm) for the station-day; NULL unless `codis_precipitation_status` is `valid`. Source - Central Weather Administration, CODiS. See ADR-005.
+      - name: codis_precipitation_status
+        description: Status of the CODiS rainfall value, as in `stg_codis_daily`. NULL when there is no CODiS report for the station-day.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['valid', 'trace', 'fault', 'unknown', 'accumulated_later', 'json_null', 'not_reported', 'unmapped']
+      - name: codis_precipitation_flag
+        description: CODiS's companion field for the rainfall value, unchanged. Undocumented by CODiS; an integer from 0 to 24.
+      - name: precipitation_codis_difference
+        description: "`precipitation_total` minus `codis_precipitation` (mm), when both are numbers."
+      - name: precipitation_agrees_with_codis
+        description: |
+          True when the API total and the CODiS value are within 0.5 mm, or
+          when CODiS reports a trace and the API total is at most 0.5 mm.
+          False when they can be compared and do not agree. NULL when there
+          is no API total, no CODiS report, or the CODiS value is a code
+          other than trace.
+      - name: codis_sunshine_duration
+        description: CODiS's daily sunshine (hours) for the station-day; NULL unless `codis_sunshine_duration_status` is `valid`. Source - Central Weather Administration, CODiS. See ADR-005.
+      - name: codis_sunshine_duration_status
+        description: Status of the CODiS sunshine value, as in `stg_codis_daily`. NULL when there is no CODiS report for the station-day.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['valid', 'trace', 'fault', 'unknown', 'accumulated_later', 'json_null', 'not_reported', 'unmapped']
+      - name: codis_sunshine_duration_flag
+        description: CODiS's companion field for the sunshine value, unchanged. Undocumented by CODiS; an integer from 0 to 24.
+      - name: sunshine_duration_codis_difference
+        description: "`sunshine_duration_total` minus `codis_sunshine_duration` (hours), when both are numbers."
+      - name: sunshine_duration_agrees_with_codis
+        description: True when the API total and the CODiS value are within 0.1 hour, false when they are further apart, NULL when either is missing or the CODiS value is a code.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:

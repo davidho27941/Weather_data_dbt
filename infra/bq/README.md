@@ -84,6 +84,28 @@ station, taken from the latest observation loaded. It exists because the
 station-list endpoints do not cover every station that reports
 observations. The script creates the table if it is missing.
 
+### CODiS daily reports
+
+After the observations, `daily_load.sh` runs [`codis_load.sh`](codis_load.sh),
+which rebuilds `weather_raw.codis_daily` from every object under
+`gs://<bucket>/codis_daily/` (one object per station and month, stored by
+the crawler's `/v1/codis_daily` endpoint):
+
+1. `bq load` of all objects into the transient table
+   `codis_reports_staging`, with the schema in
+   [`schemas/codis_reports.json`](schemas/codis_reports.json); the response
+   is one `JSON` column.
+2. [`codis_load.sql`](codis_load.sql): checks that every report holds one
+   station and at least one day and that no station-day repeats, then
+   replaces `codis_daily` with one row per station and day and drops the
+   staging table. If a check fails the table is left as it was.
+
+The table keeps each day's object whole in `payload` and translates
+nothing; see [ADR-005](../../docs/decisions/005-codis-daily-reports-keep-source-values.md).
+It is a full rebuild every day (about 1 GB scanned). `SKIP_CODIS_LOAD=1`
+leaves the step out; `BQ_DATASET=<dataset> ./codis_load.sh` builds a copy
+elsewhere. Source: Central Weather Administration, <https://codis.cwa.gov.tw/>.
+
 The load must not use schema autodetect. CWA sends every value as a JSON
 string and autodetect converts the numeric-looking ones: county and town
 codes lose their leading zero (`"09007"` → `9007`) and measurement text is

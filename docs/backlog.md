@@ -127,6 +127,20 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
     可沿用使用者的 `CODiS_Crawler` repo（httpx 打同一個端點，目前只抓每小時、沒有節流與重試、輸出本機 CSV）。
     CODiS 是網站端點，使用條款尚未確認；一次性對帳影響小，做成定期排程或把 CODiS 的值放進對外分享的檔案前應先確認。
   - [x] 2026-12-07 使用者決定：交叉驗證的程式放在現有的天氣爬蟲（weather_crawler，即目前的 Cloud Run 服務），不另放 `CODiS_Crawler` repo。尚未動工。
+  - [x] 2026-12-14：CODiS 每日報表的爬蟲端點上線（weather-crawler PR #23，`GET /v1/codis_daily`），存 `codis_daily/<YYYY-MM>/<station_id>.json`。
+    直接呼叫 CODiS 的 `/api/station`，User-Agent 據實標示、依序、每次間隔 1 秒。氣象署條款：可重製並須註明出處；宣告不建議自動擷取。
+  - [x] 2026-12-14：歷史回補完成。243 站 × 2024-08 至 2026-12，存入 5,525 份報表（161,575 個站日，約 1.0 GiB），無測站抓取失敗。
+    另有 1,522 個站月 CODiS 回應正常但沒有資料列（多為農業站尚未啟用的月份），沒有存檔；清單在 `docs/decisions/evidence/005/empty_reports.csv`。
+  - [x] 2026-12-15：決定載入方式（ADR-005）。使用者從 DMBOK 與管理角度指出第一版做法會丟資訊，改為：bronze 保留整個站日的原始 JSON；
+    staging 每個量有原值、清理值、狀態、註記四欄；代碼表做成 seed `codis_special_values`；seed 沒有的負數代碼讓建置失敗。
+  - [~] 2026-12-15：載入與比對實作（本 PR，待合併）。`infra/bq/codis_load.sh` 重建 `weather_raw.codis_daily`；`stg_codis_daily`；
+    `int_measurements__daily_totals` 加 `codis_*`、`*_codis_difference`、`*_agrees_with_codis` 欄位，不改動 API 算出的總量。
+    dev 上的結果（全部歷史）：雨量可比對的站日中 99.4%（署屬站）與 99.7%（農業站）在 0.5 mm 內；日照 92.8%（署屬站）在 0.1 小時內。
+    農業站與自動站的日照無法比對：API 沒有這些站的日照總量。雨量不一致的 382 個站日中，130 個是標示為下限的日總量。
+  - [ ] CODiS 欄位目前只在 intermediate 層。要不要放進對外的 marts 尚未決定（CODiS 值原定只供內部驗證）。
+  - [ ] 空報表沒有留紀錄：資料裡分不出「CODiS 該月沒資料」與「沒抓」。要補的話需改爬蟲，讓空報表也存一筆。
+  - [ ] 每月增量排程（Cloud Scheduler 呼叫 `/v1/codis_daily`，Terraform）尚未建立。當月報表是部分月份，下個月初需重抓。
+  - [ ] `C2K300`：API 資料為 2025-09 至 2026-06，CODiS 自 2026-06 起為空報表，推測 2026-06 初停用，未細查。
   - [ ] 待決定：回補，或不回補並在 `_models.yml` 明示缺口
 - [x] 2026-12-06：缺口內 10 分鐘、每小時、每日表皆 0 列，沒有全 NULL 的假日列。
   跨缺口邊緣的桶有列且除 `observation_count` 外看不出異常：日 2026-06-01（65 筆）、2026-10-15（1 筆）；週 06-01 那週（65）、10-12 那週（425）；
@@ -219,8 +233,8 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 
 ### 9. Workload Identity Federation 遷移
 - 現況：`docs/wif_migration.md` 為 Draft，2026-05-11 後未更新；GHA 仍用 SA JSON key。
-- [ ] 依文件 Step 1–5 執行，或至少把設計寫成正式 ADR-005
-- 完成條件：GHA 以 WIF 認證，SA key 刪除；或 ADR-005 合併。
+- [ ] 依文件 Step 1–5 執行，或至少把設計寫成正式 ADR（編號 006；005 已用於 CODiS）
+- 完成條件：GHA 以 WIF 認證，SA key 刪除；或該 ADR 合併。
 
 ### 10. Cloud Monitoring dashboard 與 `docs/slo.md`
 - [ ] 一個 dashboard 涵蓋：爬蟲成功率、GCS 每日檔案數、bronze 延遲、dbt test 失敗數
@@ -228,10 +242,10 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
 - 備註：這次事故若有「GCS 每日檔案數 < 140」的告警，缺口不會拖四個半月。
 - 2026-12-05 進度：爬蟲的告警已建立（見任務 8），等同補上這個備註要的訊號；dashboard 的爬蟲面板與 SLO 文件尚未做。
 
-### 11. ADR 補齊到 006
-- 現有：001 STRING sentinels、002 dual-column staging、003 contracts（Proposed）、004 cumulative semantics。
-- [ ] ADR-005：WIF（可與任務 9 合併）
-- [ ] ADR-006：候選題目為「為何用 Cloud Run Job 而非 Composer/Dataflow」或「bronze 層保留 CWA 原值的治理邊界」
+### 11. ADR 補齊
+- 現有：001 STRING sentinels、002 dual-column staging、003 contracts（Proposed）、004 cumulative semantics、005 CODiS 每日報表保留原值（2026-12-15）。
+- [ ] ADR-006：WIF（可與任務 9 合併）
+- [ ] ADR-007：候選題目為「為何用 Cloud Run Job 而非 Composer/Dataflow」或「bronze 層保留 CWA 原值的治理邊界」
 
 ### 12. 升級到 dbt v2（2026-12-05 評估）
 - 現況：dbt 專案本身不需修改即可在 v2 建置；要改的都在外圍。

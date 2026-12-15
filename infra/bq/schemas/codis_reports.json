@@ -1,0 +1,7 @@
+[
+  {"name": "station_id",  "type": "STRING",    "mode": "REQUIRED"},
+  {"name": "stn_type",    "type": "STRING",    "mode": "REQUIRED"},
+  {"name": "month",       "type": "STRING",    "mode": "REQUIRED"},
+  {"name": "ingested_at", "type": "TIMESTAMP", "mode": "REQUIRED"},
+  {"name": "response",    "type": "JSON",      "mode": "REQUIRED"}
+]

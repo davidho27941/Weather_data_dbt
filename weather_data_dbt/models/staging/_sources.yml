@@ -96,3 +96,31 @@ sources:
           - name: station_id
           - name: last_observed_at
             description: Latest observation time seen for the station (UTC).
+
+      - name: codis_daily
+        description: |
+          CODiS daily reports, one row per station and day, with the day's
+          object kept whole in `payload` (JSON). Rebuilt by
+          infra/bq/codis_load.sh from the objects the crawler stores under
+          `codis_daily/<YYYY-MM>/<station_id>.json`. Nothing is translated
+          here: CODiS's special values are still in the payload. Source:
+          Central Weather Administration, https://codis.cwa.gov.tw/. See
+          ADR-005.
+        config:
+          # Changes once a month, and is rebuilt whole by the bronze job; a
+          # freshness check would only repeat that job's own alert.
+          freshness: null
+        columns:
+          - name: station_id
+          - name: stn_type
+            description: The CODiS station type the report was requested with (cwb, auto_C0, auto_C1, agr).
+          - name: report_month
+            description: The month of the report the row came from, YYYY-MM.
+          - name: data_date
+            description: The Asia/Taipei day the row describes.
+          - name: ingested_at
+            description: When the crawler fetched the report.
+          - name: source_object
+            description: The GCS object the row came from.
+          - name: payload
+            description: The day's object as stored by the crawler.

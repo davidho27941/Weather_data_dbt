@@ -5,6 +5,9 @@
     )
 }}
 
+{%- set rain_tolerance_mm = 0.5 -%}
+{%- set sunshine_tolerance_h = 0.1 -%}
+
 {#
     int_measurements__daily_totals
     ------------------------------
@@ -64,6 +67,28 @@
     and Taipei date, is where a CODiS daily value would be joined, in columns
     of its own and with its own basis value, without overwriting these. Rows
     flagged as a lower bound are the ones such a source is most needed for.
+
+    CODiS columns (ADR-005). The CODiS daily report for the same station and
+    day, where one exists, is joined in columns of its own; nothing above
+    is changed by it. Source: Central Weather Administration,
+    https://codis.cwa.gov.tw/. Per measure:
+        codis_<measure>               CODiS's daily value; NULL unless
+                                      codis_<measure>_status is 'valid'
+        codis_<measure>_status        see stg_codis_daily; NULL when there is
+                                      no CODiS report for the station-day
+        codis_<measure>_flag          CODiS's companion field, unchanged
+        <measure>_codis_difference    API total minus CODiS value, when both
+                                      are numbers
+        <measure>_agrees_with_codis   true / false when the two can be
+                                      compared, NULL otherwise
+    "Agrees" means within 0.5 mm for rain and 0.1 hour for
+    sunshine, the tolerances of the 2026-12-06 reconciliation (ADR-004). A
+    CODiS trace (less than 0.1 mm) agrees with an API total of at most
+    0.5 mm. The comparison is made on every day that has both
+    values: neither CODiS's flag nor *_total_is_lower_bound excludes a day,
+    because a lower-bound total that disagrees is exactly what the check is
+    for. Only station-days with API observations have a row here, so a
+    CODiS day without any API observation does not appear.
 
     A full table rather than incremental: three columns of the 10-minute
     table, rebuilt in seconds, and it keeps the day/next-day pairing free of
@@ -150,8 +175,9 @@ based as (
             else 'api_day_max'
         end as sunshine_duration_total_basis
     from joined
-)
+),
 
+totals as (
 select
     station_id,
     measure_date,
@@ -185,3 +211,45 @@ select
             then time(sunshine_duration_last_valid_at, 'Asia/Taipei') < time '23:50:00'
     end as sunshine_duration_total_is_lower_bound
 from based
+),
+
+codis as (
+    select
+        station_id,
+        measure_date,
+        precipitation           as codis_precipitation,
+        precipitation_status    as codis_precipitation_status,
+        precipitation_flag      as codis_precipitation_flag,
+        sunshine_duration           as codis_sunshine_duration,
+        sunshine_duration_status    as codis_sunshine_duration_status,
+        sunshine_duration_flag      as codis_sunshine_duration_flag
+    from {{ ref('stg_codis_daily') }}
+)
+
+select
+    t.*,
+
+    c.codis_precipitation,
+    c.codis_precipitation_status,
+    c.codis_precipitation_flag,
+    round(t.precipitation_total - c.codis_precipitation, 2) as precipitation_codis_difference,
+    case
+        when t.precipitation_total is null then null
+        when c.codis_precipitation_status = 'valid'
+            then round(abs(t.precipitation_total - c.codis_precipitation), 2) <= {{ rain_tolerance_mm }}
+        when c.codis_precipitation_status = 'trace'
+            then t.precipitation_total <= {{ rain_tolerance_mm }}
+    end as precipitation_agrees_with_codis,
+
+    c.codis_sunshine_duration,
+    c.codis_sunshine_duration_status,
+    c.codis_sunshine_duration_flag,
+    round(t.sunshine_duration_total - c.codis_sunshine_duration, 2) as sunshine_duration_codis_difference,
+    case
+        when t.sunshine_duration_total is null then null
+        when c.codis_sunshine_duration_status = 'valid'
+            -- round(): 11.8 - 11.7 is 0.10000000000000142 in FLOAT64
+            then round(abs(t.sunshine_duration_total - c.codis_sunshine_duration), 2) <= {{ sunshine_tolerance_h }}
+    end as sunshine_duration_agrees_with_codis
+from totals t
+left join codis c using (station_id, measure_date)
