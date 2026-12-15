@@ -87,7 +87,10 @@
     0.5 mm. The comparison is made on every day that has both
     values: neither CODiS's flag nor *_total_is_lower_bound excludes a day,
     because a lower-bound total that disagrees is exactly what the check is
-    for. Only station-days with API observations have a row here, so a
+    for. One exception: a day that was not over when its report was fetched
+    (measure_date on or after the Asia/Taipei date of the fetch) is not
+    compared, since CODiS's value for it is a part of the day. The codis_*
+    columns still show what CODiS sent. Only station-days with API observations have a row here, so a
     CODiS day without any API observation does not appear.
 
     A full table rather than incremental: three columns of the 10-minute
@@ -222,7 +225,9 @@ codis as (
         precipitation_flag      as codis_precipitation_flag,
         sunshine_duration           as codis_sunshine_duration,
         sunshine_duration_status    as codis_sunshine_duration_status,
-        sunshine_duration_flag      as codis_sunshine_duration_flag
+        sunshine_duration_flag      as codis_sunshine_duration_flag,
+        -- The day was over when the report was fetched.
+        measure_date < date(ingested_at, 'Asia/Taipei') as codis_day_was_complete
     from {{ ref('stg_codis_daily') }}
 )
 
@@ -232,9 +237,10 @@ select
     c.codis_precipitation,
     c.codis_precipitation_status,
     c.codis_precipitation_flag,
-    round(t.precipitation_total - c.codis_precipitation, 2) as precipitation_codis_difference,
+    if(c.codis_day_was_complete,
+       round(t.precipitation_total - c.codis_precipitation, 2), null) as precipitation_codis_difference,
     case
-        when t.precipitation_total is null then null
+        when t.precipitation_total is null or not c.codis_day_was_complete then null
         when c.codis_precipitation_status = 'valid'
             then round(abs(t.precipitation_total - c.codis_precipitation), 2) <= {{ rain_tolerance_mm }}
         when c.codis_precipitation_status = 'trace'
@@ -244,9 +250,10 @@ select
     c.codis_sunshine_duration,
     c.codis_sunshine_duration_status,
     c.codis_sunshine_duration_flag,
-    round(t.sunshine_duration_total - c.codis_sunshine_duration, 2) as sunshine_duration_codis_difference,
+    if(c.codis_day_was_complete,
+       round(t.sunshine_duration_total - c.codis_sunshine_duration, 2), null) as sunshine_duration_codis_difference,
     case
-        when t.sunshine_duration_total is null then null
+        when t.sunshine_duration_total is null or not c.codis_day_was_complete then null
         when c.codis_sunshine_duration_status = 'valid'
             -- round(): 11.8 - 11.7 is 0.10000000000000142 in FLOAT64
             then round(abs(t.sunshine_duration_total - c.codis_sunshine_duration), 2) <= {{ sunshine_tolerance_h }}

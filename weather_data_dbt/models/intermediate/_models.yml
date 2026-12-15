@@ -120,14 +120,14 @@ models:
       - name: codis_precipitation_flag
         description: CODiS's companion field for the rainfall value, unchanged. Undocumented by CODiS; an integer from 0 to 24.
       - name: precipitation_codis_difference
-        description: "`precipitation_total` minus `codis_precipitation` (mm), when both are numbers."
+        description: "`precipitation_total` minus `codis_precipitation` (mm), when both are numbers and the day was over when the CODiS report was fetched."
       - name: precipitation_agrees_with_codis
         description: |
           True when the API total and the CODiS value are within 0.5 mm, or
           when CODiS reports a trace and the API total is at most 0.5 mm.
           False when they can be compared and do not agree. NULL when there
-          is no API total, no CODiS report, or the CODiS value is a code
-          other than trace.
+          is no API total, no CODiS report, the CODiS value is a code other
+          than trace, or the day was not over when the report was fetched.
       - name: codis_sunshine_duration
         description: CODiS's daily sunshine (hours) for the station-day; NULL unless `codis_sunshine_duration_status` is `valid`. Source - Central Weather Administration, CODiS. See ADR-005.
       - name: codis_sunshine_duration_status
@@ -139,9 +139,9 @@ models:
       - name: codis_sunshine_duration_flag
         description: CODiS's companion field for the sunshine value, unchanged. Undocumented by CODiS; an integer from 0 to 24.
       - name: sunshine_duration_codis_difference
-        description: "`sunshine_duration_total` minus `codis_sunshine_duration` (hours), when both are numbers."
+        description: "`sunshine_duration_total` minus `codis_sunshine_duration` (hours), when both are numbers and the day was over when the CODiS report was fetched."
       - name: sunshine_duration_agrees_with_codis
-        description: True when the API total and the CODiS value are within 0.1 hour, false when they are further apart, NULL when either is missing or the CODiS value is a code.
+        description: True when the API total and the CODiS value are within 0.1 hour, false when they are further apart, NULL when either is missing, the CODiS value is a code, or the day was not over when the report was fetched.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:

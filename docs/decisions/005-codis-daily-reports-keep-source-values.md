@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted for points 1 to 7 and 9 (project owner, 2026-12-15).
+
+Points 8 and 10, and the dependency described under "Not decided", were worked out while building and are **proposed**: they have not been confirmed by the project owner. Point 8 replaces a rule the owner had approved.
 
 ## Date
 
@@ -138,16 +140,47 @@ The range 0 to 24 and the name suggest "number of hours of the day without a val
 
 7. **Rain duration is kept in staging.** It takes no part in the cross-check, since only `cwb` stations report it.
 
-8. **The companion field does not gate the comparison.** The comparison with the API covers every day where both sources have a value, and the flag is carried alongside so that results can be split by it. This replaces point 4 of the first proposal, which the evidence above does not support.
+8. **(Proposed) The companion field does not gate the comparison.** The comparison with the API covers every day where both sources have a value, and the flag is carried alongside so that results can be split by it. This replaces point 4 of the first proposal ("compare only days whose flag is 0"), which the owner had approved before the per-station scan; the evidence above does not support it.
 
 9. **CODiS values go into columns of their own.** In `int_measurements__daily_totals` they are added as `codis_*` columns. The API-derived totals and their `*_total_basis` are not changed, as ADR-004's second amendment of 2026-12-06 already planned.
 
+10. **(Proposed) What "agrees" means.** `int_measurements__daily_totals` has, per measure, `<measure>_codis_difference` (API total minus CODiS value) and `<measure>_agrees_with_codis`:
+
+    | CODiS status | Agrees when | Otherwise |
+    |---|---|---|
+    | `valid` | the two are within 0.5 mm (rain) or 0.1 hour (sunshine) | false |
+    | `trace` (rain) | the API total is at most 0.5 mm | false |
+    | any other, or no CODiS report | not compared: NULL | |
+
+    - The tolerances are those of the 2026-12-06 reconciliation (ADR-004).
+    - A trace is less than 0.1 mm, so an API total of several millimetres on a day CODiS calls a trace is a disagreement. The first proposal said a trace would never count as a difference.
+    - A day is not compared when it was not over at the time its report was fetched (`measure_date` on or after the Asia/Taipei date of `ingested_at`). CODiS's value for such a day covers part of the day.
+    - `*_total_is_lower_bound` does not exclude a day. A lower-bound total that disagrees with CODiS is what the check is meant to find.
+    - A test warns when fewer than 98% of a month's comparable station-days agree on rain, for months with at least 1,000 comparable station-days.
+
 ## Not decided
 
-Two questions were raised with this decision and are not settled by it. Until they are, the option that changes nothing is in effect.
+Three questions are not settled by this decision. For the first two, the option that changes nothing is in effect.
 
 - **CODiS columns in the marts.** They stay in the intermediate layer. CODiS values were collected for internal verification; putting them in a table shared outside the project needs a separate decision.
 - **A record of empty reports.** When CODiS answers with no rows for a station and month, the crawler stores nothing, so the data cannot tell "CODiS had nothing" from "never fetched". The 1,522 such station-months of the backfill are listed in [`evidence/005/empty_reports.csv`](evidence/005/empty_reports.csv), which is the only durable record of them. Making the crawler record them is on the backlog.
+- **Whether the marts may depend on CODiS.** Point 9 puts the CODiS columns in `int_measurements__daily_totals`, which feeds `int_measurements__hourly_totals` and the hourly, daily, weekly and monthly facts. So a failed CODiS load, or a new CODiS code (which fails the build by design, point 6), would stop those five models from being rebuilt until it is dealt with. The alternative is a separate model for the comparison, which the marts do not read: the same columns, one more join for whoever uses them, and a CODiS problem then stops only the comparison. The implementation follows point 9 as approved; this consequence was not part of what was approved and is put to the owner with the pull request.
+
+## First results
+
+Built on the development datasets on 2026-12-15, over the whole history (API observations to 2026-12-07). Status counts in `stg_codis_daily` equal the scan's counts for every measure and station type.
+
+| | Comparable station-days | Agree | Share |
+|---|---|---|---|
+| Rain, 署屬 stations | 20,995 | 20,872 | 99.4% |
+| Rain, 農業 stations | 93,946 | 93,688 | 99.7% |
+| Rain, all | 116,136 | 115,754 | 99.7% |
+| Sunshine, 署屬 stations | 20,943 | 19,428 | 92.8% |
+
+- By month, rain agreement is between 98.95% (2025-07) and 100%.
+- Of the 382 station-days where rain disagrees, 130 have an API total flagged as a lower bound.
+- Sunshine cannot be compared at 農業 and 自動 stations: the API-derived totals have no sunshine value for any of them (0 of 97,244 station-days at 農業 stations), although CODiS has a valid sunshine value on 57,077 of those days.
+- The rule for days that were not over when fetched could not be exercised on these datasets, which end before the fetch date.
 
 ## Alternatives considered
 
@@ -161,11 +194,12 @@ Two questions were raised with this decision and are not settled by it. Until th
 ## Consequences
 
 - **Easier:** any question of the form "why is this CODiS value NULL" is answered from one row. A new element of the report can be used by editing the staging model; no reload is needed. The code list can be reviewed and corrected without reading SQL. A new CODiS code stops the build.
-- **Harder:** bronze is about 1 GB where three columns would have been a few tens of MB. Staging has four columns per measure. The staging model is materialised as a table, unlike the other staging models, so that the payload is parsed once per build.
+- **Harder:** bronze is about 1 GB where three columns would have been a few tens of MB. It is rebuilt whole at the end of every run of the `bronze-daily-load` job, though the reports change once a month: one free load job and one scan of about 1 GB a day, in exchange for a new month needing no extra step. Staging has four columns per measure. The staging model is materialised as a table, unlike the other staging models, so that the payload is parsed once per build.
 - **Watch out for:**
   - The crawler parses and re-serialises the response before storing it (`json.loads` then `json.dumps`). Values and structure are preserved; the exact text of a number is not guaranteed (a `0.10` would be stored as `0.1`). `_raw` holds the value as stored, not CODiS's bytes.
   - A report that is fetched again overwrites its GCS object, and the bronze table is rebuilt from the objects. Earlier versions of a report are not kept.
-  - Reports for the current month are partial. The 2026-12 reports were fetched on 2026-12-14.
+  - Reports for the current month are partial, and nothing fetches them again yet: the monthly schedule is not built. The 2026-12 reports were fetched on 2026-12-14. Whether CODiS revises the most recent days after the fact is not known.
+  - Merging to `main` deploys: the bronze job and the dbt jobs roll onto the new image on push. `weather_raw.codis_daily` must exist before the dbt build that includes `stg_codis_daily` runs.
   - `<measure>_station_ever_valid` is computed over the reports loaded so far. A station that starts measuring an element later flips from false to true for all its rows.
   - The meanings of `-99.5` and of the companion field rest on a display routine and on inference. If CWA publishes a description, check the seed against it and write a new ADR if anything changes.
   - CWA's terms allow reuse with attribution and discourage automated retrieval. The CODiS-derived columns must name CWA as the source wherever they are documented.
