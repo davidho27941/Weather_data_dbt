@@ -99,3 +99,11 @@ for TARGET_DATE in "${TARGET_DATES[@]}"; do
 done
 
 echo "Daily load complete."
+
+# The CODiS daily reports (ADR-005) are rebuilt in the same job, after the
+# observations so that a problem with CODiS cannot hold them back. A failure
+# here still fails the job. Set SKIP_CODIS_LOAD=1 to leave them out, e.g.
+# for an observations backfill.
+if [ "${SKIP_CODIS_LOAD:-0}" != "1" ]; then
+  "${SCRIPT_DIR}/codis_load.sh"
+fi

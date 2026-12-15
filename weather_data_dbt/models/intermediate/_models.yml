@@ -198,3 +198,83 @@ models:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [station_id, measure_at]
+
+  - name: int_codis__daily_comparison
+    description: |
+      CODiS's daily rain and sunshine next to the daily totals derived from
+      the O-A0003-001 API, one row per station and Asia/Taipei day for which
+      CODiS has a report, with the difference and whether the two agree
+      (ADR-005). A check on the API totals; nothing in the marts reads it,
+      so a problem with CODiS stops this model only.
+
+      CODiS data: Central Weather Administration, CODiS
+      (https://codis.cwa.gov.tw/). For internal verification; not part of
+      the tables shared outside the project.
+    columns:
+      - name: station_id
+        tests: [not_null]
+      - name: measure_date
+        description: Asia/Taipei calendar date.
+        tests: [not_null]
+      - name: stn_type
+        description: The CODiS station type the report was requested with.
+      - name: codis_ingested_at
+        description: When the crawler fetched the CODiS report the row comes from.
+      - name: codis_day_was_complete
+        description: True when the day was over (Asia/Taipei) at the time the report was fetched. Days for which it is false are not compared.
+        tests: [not_null]
+      - name: has_api_observations
+        description: True when `int_measurements__daily_totals` has a row for the station-day. False during the 2026-06 to 2026-10 outage and wherever the crawler has no observation for the day.
+        tests: [not_null]
+      - name: api_precipitation_total
+        description: "`precipitation_total` of `int_measurements__daily_totals` (mm)."
+      - name: api_precipitation_total_basis
+        description: "`precipitation_total_basis` of `int_measurements__daily_totals`."
+      - name: api_precipitation_total_is_lower_bound
+        description: "`precipitation_total_is_lower_bound` of `int_measurements__daily_totals`. Does not exclude a day from the comparison."
+      - name: codis_precipitation
+        description: CODiS's daily rainfall (mm); NULL unless `codis_precipitation_status` is `valid`.
+      - name: codis_precipitation_status
+        description: Status of the CODiS rainfall value, as in `stg_codis_daily`.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['valid', 'trace', 'fault', 'unknown', 'accumulated_later', 'json_null', 'not_reported', 'unmapped']
+      - name: codis_precipitation_flag
+        description: CODiS's companion field for the rainfall value, unchanged. Undocumented by CODiS; an integer from 0 to 24. Rain is not compared on days where it is above 0.
+      - name: precipitation_codis_difference
+        description: "`api_precipitation_total` minus `codis_precipitation` (mm), whenever both are numbers, including on days that are not compared."
+      - name: precipitation_agrees_with_codis
+        description: |
+          True when the API total and the CODiS value are within 0.5 mm, or
+          when CODiS reports a trace and the API total is at most 0.5 mm.
+          False when they are compared and do not agree. NULL when they are
+          not compared: no API total, a CODiS value that is neither valid nor
+          a trace, a CODiS flag above 0, or a day that was not over when the
+          report was fetched.
+      - name: api_sunshine_duration_total
+        description: "`sunshine_duration_total` of `int_measurements__daily_totals` (hours). The API has no sunshine for 農業 and 自動 stations."
+      - name: api_sunshine_duration_total_basis
+        description: "`sunshine_duration_total_basis` of `int_measurements__daily_totals`."
+      - name: api_sunshine_duration_total_is_lower_bound
+        description: "`sunshine_duration_total_is_lower_bound` of `int_measurements__daily_totals`. Does not exclude a day from the comparison."
+      - name: codis_sunshine_duration
+        description: CODiS's daily sunshine (hours); NULL unless `codis_sunshine_duration_status` is `valid`.
+      - name: codis_sunshine_duration_status
+        description: Status of the CODiS sunshine value, as in `stg_codis_daily`.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['valid', 'trace', 'fault', 'unknown', 'accumulated_later', 'json_null', 'not_reported', 'unmapped']
+      - name: codis_sunshine_duration_flag
+        description: CODiS's companion field for the sunshine value, unchanged. Not used - sunshine is compared whatever the flag.
+      - name: sunshine_duration_codis_difference
+        description: "`api_sunshine_duration_total` minus `codis_sunshine_duration` (hours), whenever both are numbers."
+      - name: sunshine_duration_agrees_with_codis
+        description: True when the API total and the CODiS value are within 0.1 hour, false when they are further apart. Most disagreements are small (nine in ten below 0.5 hour); `sunshine_duration_codis_difference` gives the size. NULL when they are not compared - either is missing, the CODiS value is a code, or the day was not over when the report was fetched.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, measure_date]

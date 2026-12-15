@@ -1,0 +1,13 @@
+element,raw_value,codis_symbol,codis_wording,status,basis,seen_in_backfill
+precipitation,-9.8,T,雨跡,trace,explicit_table,true
+precipitation,-9.5,X,故障,fault,explicit_table,false
+precipitation,-999.9,/,,unknown,explicit_table,false
+precipitation,-9999.5,X,故障,fault,general_rule,true
+precipitation_duration,-9.8,T,雨跡,trace,explicit_table,false
+precipitation_duration,-9.5,X,故障,fault,explicit_table,false
+precipitation_duration,-999.9,/,,unknown,explicit_table,false
+precipitation_duration,-99.5,X,故障,fault,general_rule,true
+sunshine_duration,-9.7,/,不明,unknown,explicit_table,false
+sunshine_duration,-9.6,&,累積於後,accumulated_later,explicit_table,false
+sunshine_duration,-9.5,X,故障,fault,explicit_table,false
+sunshine_duration,-99.5,X,故障,fault,general_rule,true

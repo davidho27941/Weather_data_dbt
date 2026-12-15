@@ -1,0 +1,87 @@
+group absent {('PrecipitationDuration.Total', 'auto_C0'): 1731}
+
+value kind x flag kind
+  ('Precipitation.Accumulation', 'agr', '-9999.5', 'f0') 17
+  ('Precipitation.Accumulation', 'agr', '-9999.5', 'f>0') 404
+  ('Precipitation.Accumulation', 'agr', '-9999.5', 'f_null') 1
+  ('Precipitation.Accumulation', 'agr', 'json_null', 'f0') 64
+  ('Precipitation.Accumulation', 'agr', 'json_null', 'f>0') 1895
+  ('Precipitation.Accumulation', 'agr', 'json_null', 'f_null') 704
+  ('Precipitation.Accumulation', 'agr', 'valid', 'f0') 119487
+  ('Precipitation.Accumulation', 'agr', 'valid', 'f>0') 8154
+  ('Precipitation.Accumulation', 'agr', 'valid', 'f_null') 2358
+  ('Precipitation.Accumulation', 'auto_C0', '-9999.5', 'f>0') 49
+  ('Precipitation.Accumulation', 'auto_C0', 'json_null', 'f0') 2
+  ('Precipitation.Accumulation', 'auto_C0', 'json_null', 'f>0') 12
+  ('Precipitation.Accumulation', 'auto_C0', 'json_null', 'f_null') 3
+  ('Precipitation.Accumulation', 'auto_C0', 'valid', 'f0') 1561
+  ('Precipitation.Accumulation', 'auto_C0', 'valid', 'f>0') 102
+  ('Precipitation.Accumulation', 'auto_C0', 'valid', 'f_null') 2
+  ('Precipitation.Accumulation', 'cwb', '-9.8', 'f0') 3811
+  ('Precipitation.Accumulation', 'cwb', '-9.8', 'f>0') 16
+  ('Precipitation.Accumulation', 'cwb', '-9.8', 'f_null') 5
+  ('Precipitation.Accumulation', 'cwb', '-9999.5', 'f>0') 1
+  ('Precipitation.Accumulation', 'cwb', 'json_null', 'f0') 1
+  ('Precipitation.Accumulation', 'cwb', 'json_null', 'f>0') 21
+  ('Precipitation.Accumulation', 'cwb', 'json_null', 'f_null') 1
+  ('Precipitation.Accumulation', 'cwb', 'valid', 'f0') 22692
+  ('Precipitation.Accumulation', 'cwb', 'valid', 'f>0') 186
+  ('Precipitation.Accumulation', 'cwb', 'valid', 'f_null') 26
+  ('PrecipitationDuration.Total', 'agr', '-99.5', 'f_null') 120590
+  ('PrecipitationDuration.Total', 'agr', 'json_null', 'f_null') 12494
+  ('PrecipitationDuration.Total', 'auto_C0', 'group_absent', 'f_absent') 1731
+  ('PrecipitationDuration.Total', 'cwb', '-99.5', 'f_null') 638
+  ('PrecipitationDuration.Total', 'cwb', 'json_null', 'f_null') 22
+  ('PrecipitationDuration.Total', 'cwb', 'valid', 'f_null') 26100
+  ('SunshineDuration.Total', 'agr', '-99.5', 'f0') 41591
+  ('SunshineDuration.Total', 'agr', '-99.5', 'f>0') 3940
+  ('SunshineDuration.Total', 'agr', '-99.5', 'f_null') 903
+  ('SunshineDuration.Total', 'agr', 'json_null', 'f0') 59
+  ('SunshineDuration.Total', 'agr', 'json_null', 'f>0') 4239
+  ('SunshineDuration.Total', 'agr', 'json_null', 'f_null') 1709
+  ('SunshineDuration.Total', 'agr', 'valid', 'f0') 75950
+  ('SunshineDuration.Total', 'agr', 'valid', 'f>0') 4242
+  ('SunshineDuration.Total', 'agr', 'valid', 'f_null') 451
+  ('SunshineDuration.Total', 'auto_C0', '-99.5', 'f0') 1523
+  ('SunshineDuration.Total', 'auto_C0', '-99.5', 'f>0') 47
+  ('SunshineDuration.Total', 'auto_C0', '-99.5', 'f_null') 1
+  ('SunshineDuration.Total', 'auto_C0', 'json_null', 'f0') 2
+  ('SunshineDuration.Total', 'auto_C0', 'json_null', 'f>0') 154
+  ('SunshineDuration.Total', 'auto_C0', 'json_null', 'f_null') 4
+  ('SunshineDuration.Total', 'cwb', '-99.5', 'f0') 8
+  ('SunshineDuration.Total', 'cwb', '-99.5', 'f>0') 71
+  ('SunshineDuration.Total', 'cwb', 'json_null', 'f>0') 21
+  ('SunshineDuration.Total', 'cwb', 'json_null', 'f_null') 1
+  ('SunshineDuration.Total', 'cwb', 'valid', 'f0') 10308
+  ('SunshineDuration.Total', 'cwb', 'valid', 'f>0') 16320
+  ('SunshineDuration.Total', 'cwb', 'valid', 'f_null') 31
+
+per-station share of days that are a negative code
+SunshineDuration.Total -99.5
+   ('agr', '10-90%', 'no valid') 30
+   ('agr', '<10%', 'has valid') 49
+   ('agr', '>=90%', 'no valid') 36
+   ('agr', 'none', 'has valid') 95
+   ('auto_C0', '10-90%', 'no valid') 1
+   ('auto_C0', '>=90%', 'no valid') 1
+   ('cwb', '<10%', 'has valid') 8
+   ('cwb', 'none', 'has valid') 23
+   examples {('agr', '10-90%'): [('A2K570', 715, 865, 0), ('C2A540', 751, 866, 0), ('C2A560', 749, 866, 0), ('C2A650', 751, 866, 0)], ('auto_C0', '10-90%'): [('C0FA30', 709, 865, 0)], ('auto_C0', '>=90%'): [('CAW010', 862, 866, 0)], ('agr', '>=90%'): [('C2D720', 675, 691, 0), ('C2D730', 674, 691, 0), ('C2E970', 673, 691, 0), ('C2F990', 675, 691, 0)]}
+PrecipitationDuration.Total -99.5
+   ('agr', '10-90%', 'no valid') 88
+   ('agr', '<10%', 'no valid') 1
+   ('agr', '>=90%', 'no valid') 84
+   ('agr', 'all days', 'no valid') 37
+   ('auto_C0', 'none', 'no valid') 2
+   ('cwb', '10-90%', 'has valid') 1
+   ('cwb', '<10%', 'has valid') 8
+   ('cwb', 'none', 'has valid') 22
+   examples {('agr', '10-90%'): [('12J990', 756, 866, 0), ('12Q970', 754, 866, 0), ('12Q980', 753, 866, 0), ('42HA10', 723, 866, 0)], ('cwb', '10-90%'): [('466930', 531, 865, 334)], ('agr', '>=90%'): [('C2D720', 675, 691, 0), ('C2D730', 674, 691, 0), ('C2E970', 673, 691, 0), ('C2F990', 675, 691, 0)]}
+Precipitation.Accumulation -9999.5
+   ('agr', '<10%', 'has valid') 53
+   ('agr', 'none', 'has valid') 157
+   ('auto_C0', '<10%', 'has valid') 1
+   ('auto_C0', 'none', 'has valid') 1
+   ('cwb', '<10%', 'has valid') 1
+   ('cwb', 'none', 'has valid') 30
+   examples {}

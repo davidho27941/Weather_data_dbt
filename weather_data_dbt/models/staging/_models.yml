@@ -228,3 +228,119 @@ models:
         description: WGS84 longitude (decimal degrees).
         tests:
           - not_null
+
+  - name: stg_codis_daily
+    description: |
+      CODiS daily reports, one row per station and Asia/Taipei day: rain,
+      rain duration and sunshine, each with the value CODiS sent, the
+      cleaned value, a status and CODiS's flag (ADR-005). Used to
+      cross-check the daily totals derived from the O-A0003-001 API, in
+      `int_codis__daily_comparison`.
+
+      Source: Central Weather Administration, CODiS
+      (https://codis.cwa.gov.tw/). Bronze: `weather_raw.codis_daily`.
+    columns:
+      - name: station_id
+        description: CWA station ID.
+        tests: [not_null]
+      - name: stn_type
+        description: The CODiS station type the report was requested with.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['cwb', 'auto_C0', 'auto_C1', 'agr']
+      - name: measure_date
+        description: The Asia/Taipei day the row describes.
+        tests: [not_null]
+      - name: report_month
+        description: The month of the report the row came from, YYYY-MM.
+      - name: ingested_at
+        description: When the crawler fetched the report.
+      - name: source_object
+        description: The GCS object the row came from.
+      - name: precipitation_raw
+        description: The rainfall value as CODiS sent it, as text (for example `-9.8`). NULL only when CODiS sent no value.
+      - name: precipitation
+        description: Rainfall (mm). NULL unless `precipitation_status` is `valid`.
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+              config:
+                where: precipitation is not null
+      - name: precipitation_status
+        description: |
+          Why `precipitation` is what it is. `valid`: a measurement. `trace`,
+          `fault`, `unknown`, `accumulated_later`: a CODiS code, named after
+          the symbol CODiS shows for it (T, X, /, &); see the seed
+          `codis_special_values`. `json_null`: CODiS sent null.
+          `not_reported`: the report has no such field. `unmapped`: a
+          negative value the seed does not list (fails a test).
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['valid', 'trace', 'fault', 'unknown', 'accumulated_later', 'json_null', 'not_reported', 'unmapped']
+      - name: precipitation_flag
+        description: CODiS's companion field (the key with a trailing `f`), unchanged. Undocumented; an integer from 0 to 24 or NULL, probably the number of hours of the day without a value. Not used to decide anything.
+      - name: precipitation_station_ever_valid
+        description: True when the station has at least one `valid` rainfall day in the reports loaded so far. False suggests the station does not measure it, in which case `fault` reads as "not measured here". An inference, recomputed at every build.
+      - name: precipitation_duration_raw
+        description: The rain duration value as CODiS sent it, as text (for example `-9.8`). NULL only when CODiS sent no value.
+      - name: precipitation_duration
+        description: Rain duration (hours). NULL unless `precipitation_duration_status` is `valid`.
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+              config:
+                where: precipitation_duration is not null
+      - name: precipitation_duration_status
+        description: |
+          Why `precipitation_duration` is what it is. `valid`: a measurement. `trace`,
+          `fault`, `unknown`, `accumulated_later`: a CODiS code, named after
+          the symbol CODiS shows for it (T, X, /, &); see the seed
+          `codis_special_values`. `json_null`: CODiS sent null.
+          `not_reported`: the report has no such field. `unmapped`: a
+          negative value the seed does not list (fails a test).
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['valid', 'trace', 'fault', 'unknown', 'accumulated_later', 'json_null', 'not_reported', 'unmapped']
+      - name: precipitation_duration_flag
+        description: CODiS's companion field (the key with a trailing `f`), unchanged. Undocumented; an integer from 0 to 24 or NULL, probably the number of hours of the day without a value. Not used to decide anything.
+      - name: precipitation_duration_station_ever_valid
+        description: True when the station has at least one `valid` rain duration day in the reports loaded so far. False suggests the station does not measure it, in which case `fault` reads as "not measured here". An inference, recomputed at every build.
+      - name: sunshine_duration_raw
+        description: The sunshine value as CODiS sent it, as text (for example `-9.8`). NULL only when CODiS sent no value.
+      - name: sunshine_duration
+        description: Sunshine (hours). NULL unless `sunshine_duration_status` is `valid`.
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+              config:
+                where: sunshine_duration is not null
+      - name: sunshine_duration_status
+        description: |
+          Why `sunshine_duration` is what it is. `valid`: a measurement. `trace`,
+          `fault`, `unknown`, `accumulated_later`: a CODiS code, named after
+          the symbol CODiS shows for it (T, X, /, &); see the seed
+          `codis_special_values`. `json_null`: CODiS sent null.
+          `not_reported`: the report has no such field. `unmapped`: a
+          negative value the seed does not list (fails a test).
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['valid', 'trace', 'fault', 'unknown', 'accumulated_later', 'json_null', 'not_reported', 'unmapped']
+      - name: sunshine_duration_flag
+        description: CODiS's companion field (the key with a trailing `f`), unchanged. Undocumented; an integer from 0 to 24 or NULL, probably the number of hours of the day without a value. Not used to decide anything.
+      - name: sunshine_duration_station_ever_valid
+        description: True when the station has at least one `valid` sunshine day in the reports loaded so far. False suggests the station does not measure it, in which case `fault` reads as "not measured here". An inference, recomputed at every build.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, measure_date]

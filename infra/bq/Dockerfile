@@ -17,10 +17,10 @@ FROM gcr.io/google.com/cloudsdktool/cloud-sdk:slim
 
 WORKDIR /workspace
 
-COPY daily_load.sql daily_load.sh ./
+COPY daily_load.sql daily_load.sh codis_load.sql codis_load.sh ./
 # Explicit load schema: daily_load.sh refuses to run without it.
-COPY schemas/observations.json ./schemas/observations.json
-RUN chmod +x daily_load.sh
+COPY schemas/observations.json schemas/codis_reports.json ./schemas/
+RUN chmod +x daily_load.sh codis_load.sh
 
 # Defaults consumed by daily_load.sh; both can be overridden per-environment
 # via Cloud Run Job env config. BQ_LOCATION matters because bq CLI defaults

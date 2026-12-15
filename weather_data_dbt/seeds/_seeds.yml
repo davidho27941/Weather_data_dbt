@@ -30,3 +30,75 @@ seeds:
           - accepted_values:
               arguments:
                 values: ['cwb', 'agr', 'auto']
+
+  - name: codis_special_values
+    description: |
+      The values CODiS uses in place of a measurement in its daily reports,
+      for the three elements this project reads, and the status each one is
+      given in `stg_codis_daily`. Reference data: `stg_codis_daily`
+      translates by joining to this table, and a negative value with no row
+      here fails the build (test `codis_special_values_all_mapped`).
+
+      Source: Central Weather Administration, CODiS
+      (https://codis.cwa.gov.tw/). CWA publishes no description of these
+      values; the meanings are taken from the routine the CODiS site uses to
+      display them (`Common/global.js`, function `SpecialVal`, retrieved
+      2026-12-15). See ADR-005 and `docs/decisions/evidence/005/`.
+
+      `-999.9`: the site shows `/` for it, in the table that rain and rain
+      duration share, and its code comments it only as "降水時數 PrecpHour",
+      so `codis_wording` is empty. `unknown` is this project's reading of
+      the symbol, which the same code calls 不明 elsewhere.
+    config:
+      column_types:
+        element: string
+        raw_value: string
+        codis_symbol: string
+        codis_wording: string
+        status: string
+        basis: string
+        seen_in_backfill: boolean
+    columns:
+      - name: element
+        description: The measure the code applies to, named as in `stg_codis_daily`.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['precipitation', 'precipitation_duration', 'sunshine_duration']
+      - name: raw_value
+        description: The value as CODiS sends it. Text, so that it is compared exactly; `stg_codis_daily` casts both sides to NUMERIC.
+        tests: [not_null]
+      - name: codis_symbol
+        description: The symbol the CODiS site shows instead of the value (T, X, / or &).
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['T', 'X', '/', '&']
+      - name: codis_wording
+        description: What the CODiS code calls the symbol for this value. Empty when the code does not say.
+      - name: status
+        description: The `<measure>_status` this code gets in `stg_codis_daily`.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['trace', 'fault', 'unknown', 'accumulated_later']
+      - name: basis
+        description: >
+          Where the row comes from. `explicit_table`: the value is listed for
+          this element in the CODiS routine. `general_rule`: it is not listed,
+          and the routine's rule for values below -90 (by last digit) gives
+          the symbol.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['explicit_table', 'general_rule']
+      - name: seen_in_backfill
+        description: Whether the value occurred in the reports of 2024-08 to 2026-12 scanned on 2026-12-15. A snapshot; not refreshed.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [element, raw_value]
