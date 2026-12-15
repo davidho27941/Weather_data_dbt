@@ -89,6 +89,8 @@ This is a CWA-internal inconsistency we cannot resolve from outside. We pin O-A0
 
 ### CODiS reconciliation (2026-12-06): the caveat above does not generalise
 
+> How the CODiS daily reports are loaded, and what their special values (`-9.8`, `-9999.5`, `-99.5`) mean, is in [ADR-005](005-codis-daily-reports-keep-source-values.md) (2026-12-15).
+
 The caveat above rests on one station-day. A wider comparison shows it is
 an exception, not the rule: **the API's daily totals agree with CODiS.**
 
