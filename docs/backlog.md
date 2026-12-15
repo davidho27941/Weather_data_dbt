@@ -137,7 +137,7 @@ GCP 正式環境狀態（Cloud Scheduler / Cloud Run Jobs / bronze 表）、2026
     `int_measurements__daily_totals` 加 `codis_*`、`*_codis_difference`、`*_agrees_with_codis` 欄位，不改動 API 算出的總量。
     dev 上的結果（全部歷史）：雨量可比對的站日中 99.4%（署屬站）與 99.7%（農業站）在 0.5 mm 內；日照 92.8%（署屬站）在 0.1 小時內。
     農業站與自動站的日照無法比對：API 沒有這些站的日照總量。雨量不一致的 382 個站日中，130 個是標示為下限的日總量。
-  - [ ] 待使用者確認（ADR-005 標為 Proposed）：比對不以註記欄篩選（推翻原先同意的「只比註記為 0」）；「一致」的定義與容許值；marts 是否可以相依 CODiS（目前 CODiS 載入失敗或出現新代碼會讓日總量與四張彙總表停止重建）。
+  - [ ] 待使用者確認（ADR-005 標為 Proposed）：比對不以註記欄篩選（推翻原先同意的「只比註記為 0」）；「一致」的定義與容許值；marts 是否可以相依 CODiS（目前 CODiS 出現新代碼、或 `stg_codis_daily` 建置與測試失敗時，日總量與四張彙總表會停止重建；CODiS 載入失敗則不會，因為舊表會留著）。
   - [ ] CODiS 欄位目前只在 intermediate 層。要不要放進對外的 marts 尚未決定（CODiS 值原定只供內部驗證）。
   - [ ] 空報表沒有留紀錄：資料裡分不出「CODiS 該月沒資料」與「沒抓」。要補的話需改爬蟲，讓空報表也存一筆。
   - [ ] 每月增量排程（Cloud Scheduler 呼叫 `/v1/codis_daily`，Terraform）尚未建立。當月報表是部分月份，下個月初需重抓。
